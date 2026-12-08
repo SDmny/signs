@@ -8,6 +8,7 @@ sources:
 companions:
   - docs/initiative-beta-lsm/arch-spine-beta-lsm/arch-spine-beta-lsm.md
   - docs/initiative-beta-lsm/po-review-beta-lsm.md
+  - docs/initiative-beta-lsm/frases-beta.md
 risk: high
 ---
 
@@ -39,7 +40,7 @@ Tomados de "Criterios de éxito" del PRD. Línea base: 0, no hay código todaví
 
 | ID | Capability / Workstream | Owning Children | OKRs Moved |
 | --- | --- | --- | --- |
-| E04 | Pruebas de concepto PC-01 a PC-05: confirmar en el navegador real las decisiones AD-02, AD-04, AD-05, AD-07 y AD-08 antes de la Historia 1.1 | epic-pruebas-de-concepto | OKR-2 |
+| E04 | Pruebas de concepto PC-01 a PC-06: confirmar en el navegador real las decisiones AD-02, AD-04, AD-05, AD-07 y AD-08 y el reconocimiento de deletreo y números antes de la Historia 1.1 | epic-pruebas-de-concepto | OKR-2 |
 | E01 | LSM Data Studio institucional: captura, revisión, publicación y exportación de tomas con roles y consentimiento (PRD Épica 1, FR1-FR20) | epic-data-studio | OKR-1, OKR-3, OKR-4 |
 | E02 | Simulador de diálogos con reconocimiento y retroalimentación por capa en el dispositivo (PRD Épica 2, FR21-FR24) | epic-simulador | OKR-2, OKR-5, OKR-6, OKR-7 |
 | E03 | Modo vocabulario con tarjetas y repetición espaciada (PRD Épica 3, FR25-FR27) | epic-vocabulario | OKR-2, OKR-5 |
@@ -87,6 +88,8 @@ Tomados de "Criterios de éxito" del PRD. Línea base: 0, no hay código todaví
 - Decision: 2026-12-07 — La beta es el producto completo; lo único que falta son datos validados (PRD v0.2).
 - Decision: 2026-12-08 — Las épicas y las historias adoptan tal cual el mapa del PRD (Épicas 1-3, Historias 1.1 a 3.3) y conservan su numeración; las pruebas de concepto forman una épica aparte que va primero en el orden de construcción. Ver la revisión del PO.
 - Decision: 2026-12-08 — Se agrega PC-05 (roles con Supabase) a las cuatro pruebas de la arquitectura, porque el plan comunicado al autor la incluía y la Historia 1.1 ya crea tablas con políticas por fila.
-- Open question: ¿Cuáles son exactamente las 10 frases de la beta y las señas sueltas que las forman? Bloquea la grabación de datos, no el código (S1, S11). Dueño: SD.
+- Decision: 2026-12-08 — SD aprueba los estados de toma de H-03 y la regla de arbitraje de H-07; se ajustarán si hace falta.
+- Decision: 2026-12-08 — SD fija el criterio de las 10 frases: preguntas del día a día y de cita médica con respuestas de sentimientos, síntomas y datos personales que usen letras y números variados. Propuesta en [frases-beta.md](frases-beta.md), pendiente de confirmar.
+- Decision: 2026-12-08 — Se agrega PC-06 (deletreo y números) porque las respuestas abiertas necesitan reconocer el alfabeto manual y los números (H-19).
 - Open question: ¿Cuál es el guion del escenario de urgencias de 3 a 4 turnos (Historia 2.4)? Dueño: SD.
 - Parked: Preguntas abiertas de la Fase 1 sobre el DIF (responsable legal, intérpretes, asociación, regiones, glosas, licencia, CICESE) hasta que haya acuerdo con el DIF.

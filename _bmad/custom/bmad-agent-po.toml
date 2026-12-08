@@ -4,5 +4,6 @@ persistent_facts = [
   "Todo ticket y documento se escribe en español de México.",
   "La beta es el producto completo (6 roles, doble revisión, consentimiento, bitácora, vocabulario con tarjetas); solo faltan datos validados por la comunidad.",
   "En la beta el autor (SD) es el único señante, la región es MX-BETA y toda toma lleva provenance beta, demo o real; los datos beta nunca se mezclan con los reales.",
-  "Las pruebas de concepto PC-01 a PC-05 van antes de la Historia 1.1.",
+  "Las pruebas de concepto PC-01 a PC-06 van antes de la Historia 1.1.",
+  "Las frases y el vocabulario de la beta están en docs/initiative-beta-lsm/frases-beta.md.",
 ]

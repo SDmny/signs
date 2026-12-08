@@ -5,7 +5,7 @@
 id = 4
 slug = "epic-pruebas-de-concepto"
 title = "Pruebas de concepto antes de la Historia 1.1"
-description = "Las decisiones de arquitectura que más riesgo tienen (captura, worker, formato de toma, roles e inferencia) quedan probadas en el navegador real antes de construir la base."
+description = "Las decisiones de arquitectura que más riesgo tienen (captura, worker, formato de toma, roles, inferencia y deletreo) quedan probadas en el navegador real antes de construir la base."
 covers = ["E04"]
 okrs = ["OKR-2"]
 
@@ -16,7 +16,7 @@ title = "LSM Data Studio"
 description = "El autor captura, revisa, publica y exporta tomas en un Studio institucional con seis roles, consentimiento, doble revisión y bitácora."
 covers = ["E01"]
 okrs = ["OKR-1", "OKR-3", "OKR-4"]
-after = [{ epic = 4, needs = "las decisiones de PC-01 a PC-05 sobre captura, codec y roles" }]
+after = [{ epic = 4, needs = "las decisiones de PC-01 a PC-06 sobre captura, codec, roles e inferencia" }]
 
 [[epic]]
 id = 2

@@ -116,6 +116,7 @@ El autor graba y publica las 10 frases de la beta con 30 tomas cada una, y con c
 - Decision: 2026-12-08 — Se adopta tal cual la división del PRD en diez historias y se agrega la 1.11 (grabar el paquete), que el PRD dejaba implícita en los criterios de éxito.
 - Decision: 2026-12-08 — La Historia 1.1 crea las tablas con políticas por fila "solo admin" desde el primer día; la 1.7 completa la matriz de permisos (revisión del PO, H-04).
 - Decision: 2026-12-08 — La Historia 1.1 siembra el consentimiento del autor para que pueda grabar desde la 1.4; la 1.9 agrega la pantalla de consentimiento (revisión del PO, H-05).
-- Source conflict: FR9 lista seis estados más `validado_autor`, pero la arquitectura y la Historia 1.8 usan también Arbitraje, y la Fase 1 un Control técnico. Propuesta en la revisión del PO (H-03); la Historia 1.1 queda `refined: false` hasta decidirlo.
-- Source conflict: FR12 pide exportar a NumPy desde el Studio; la arquitectura hace que `ml/` descargue el manifiesto y las tomas. Propuesta: la exportación NumPy es un comando de `ml/` (revisión del PO, H-06).
+- Decision: 2026-12-08 — Estados de una toma (SD, H-03): `borrador`, `en_revision`, `arbitraje`, `validado`, `validado_autor`, `rechazado`, `retirado`. "Publicado" se deriva de `package_version_samples`; el control técnico es una validación de `submit_sample`.
+- Decision: 2026-12-08 — Arbitraje (SD, H-07): una aprobación y un rechazo van a Arbitraje; dos rechazos, a Rechazado.
+- Source conflict (propuesta sin respuesta): FR12 pide exportar a NumPy desde el Studio; la arquitectura hace que `ml/` descargue el manifiesto y las tomas. Propuesta: la exportación NumPy es un comando de `ml/` (revisión del PO, H-06).
 - Open question: ¿Qué laptop es "la laptop de la demo"? Se anota en PC-01. Dueño: SD.

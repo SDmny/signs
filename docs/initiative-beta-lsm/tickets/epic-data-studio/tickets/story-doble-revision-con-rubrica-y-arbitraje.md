@@ -57,4 +57,4 @@ Verify: Con cuentas demo, una toma aprobada por ambos pasa a Validado y otra con
 
 ## Notes
 
-- Source conflict: El PRD (Historia 1.8, criterio 2) dice "con un rechazo pasa a Rechazado", y el criterio 3 manda a Arbitraje cuando no coinciden. Aquí se adopta la regla de la Fase 1: un rechazo y una aprobación van a Arbitraje (H-07).
+- Decision: 2026-12-08 — SD aprobó la regla de H-07: un rechazo y una aprobación van a Arbitraje; dos rechazos, a Rechazado. Corrige el criterio 2 de la Historia 1.8 del PRD.

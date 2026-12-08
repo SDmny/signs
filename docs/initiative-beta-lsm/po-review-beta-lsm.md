@@ -38,12 +38,12 @@ Severidad: **Alta** bloquea una historia; **Media** cambia un criterio o un ries
 | ID | Severidad | Dónde | Hallazgo | Propuesta | Estado |
 | --- | --- | --- | --- | --- | --- |
 | H-01 | Media | Arquitectura, "Riesgos técnicos"; plan comunicado | La arquitectura define PC-01 a PC-04 (Holistic, Web Worker, codec, ONNX). El plan que se te presentó mencionaba "roles con Supabase" entre las cuatro, y no está en la arquitectura. | Se conservan las cuatro de la arquitectura y se agrega **PC-05: roles con Supabase**, antes de la Historia 1.1. | Aplicado en `epic-pruebas-de-concepto` |
-| H-02 | Alta (datos) | PRD, S11; Fase 1, S1 | Las 10 frases de la beta y sus señas sueltas no están listadas en ningún documento. No bloquea código, pero sí la Historia 1.11 y el guion del diálogo. | SD define la lista antes de la Historia 1.11; PC-04 necesita 3 de ellas. | Pregunta abierta |
-| H-03 | Alta | PRD FR9; Historia 1.8; arquitectura "Funciones de transición"; Fase 1 "Flujo de validación" | FR9 lista Borrador, En revisión, Validado, Rechazado, Publicado, Retirado y `validado_autor`. La Historia 1.8 y la arquitectura usan además **Arbitraje**. La Fase 1 tiene **Control técnico** como paso. Además, "Publicado" no es estado de una toma en la arquitectura, sino pertenencia a una versión (`package_version_samples`). | Estados de la toma: `borrador`, `en_revision`, `arbitraje`, `validado`, `validado_autor`, `rechazado`, `retirado`. "Publicado" se deriva de `package_version_samples`. El control técnico es una validación de `submit_sample`, no un estado. | Propuesto; la Historia 1.1 queda sin refinar hasta tu decisión |
+| H-02 | Alta (datos) | PRD, S11; Fase 1, S1 | Las 10 frases de la beta y sus señas sueltas no están listadas en ningún documento. No bloquea código, pero sí la Historia 1.11 y el guion del diálogo. | SD fijó el criterio; lista propuesta en [frases-beta.md](frases-beta.md). PC-04 usa las frases 1, 3 y 6. | Propuesta, falta confirmar |
+| H-03 | Alta | PRD FR9; Historia 1.8; arquitectura "Funciones de transición"; Fase 1 "Flujo de validación" | FR9 lista Borrador, En revisión, Validado, Rechazado, Publicado, Retirado y `validado_autor`. La Historia 1.8 y la arquitectura usan además **Arbitraje**. La Fase 1 tiene **Control técnico** como paso. Además, "Publicado" no es estado de una toma en la arquitectura, sino pertenencia a una versión (`package_version_samples`). | Estados de la toma: `borrador`, `en_revision`, `arbitraje`, `validado`, `validado_autor`, `rechazado`, `retirado`. "Publicado" se deriva de `package_version_samples`. El control técnico es una validación de `submit_sample`, no un estado. | Aprobado por SD el 2026-12-08 |
 | H-04 | Alta | PRD Historias 1.1 y 1.7; NFR6 | Las tablas se crean en la 1.1 y los permisos llegan en la 1.7. En Supabase, una tabla sin RLS se puede leer con la llave pública. | La 1.1 activa RLS en todas las tablas con acceso solo para `admin`; la 1.7 completa la matriz. | Aplicado en las Historias 1.1 y 1.7 |
 | H-05 | Media | PRD Historias 1.4 y 1.9; arquitectura `submit_sample` | `submit_sample` exige consentimiento vigente, pero la pantalla de consentimiento llega en la 1.9, después de que el autor ya graba en la 1.4. | La 1.1 siembra el consentimiento del autor; la 1.9 agrega la pantalla para los demás. | Aplicado |
 | H-06 | Media | PRD FR12 e Historia 1.6; arquitectura "Pipeline de entrenamiento", paso 1 | El PRD pide descargar NumPy desde el Studio; la arquitectura hace que `ml/` lea el manifiesto y baje las tomas. Generar `.npy` en el navegador no aporta nada. | La exportación NumPy es un comando de `ml/` que verifica cada sha256. | Propuesto en la Historia 1.6 |
-| H-07 | Alta | PRD Historia 1.8, criterios 2 y 3; Fase 1 | "Con un rechazo pasa a Rechazado" contradice "si no coinciden va a Arbitraje". | Dos rechazos: Rechazado. Una aprobación y un rechazo: Arbitraje (regla de la Fase 1). | Propuesto en la Historia 1.8 |
+| H-07 | Alta | PRD Historia 1.8, criterios 2 y 3; Fase 1 | "Con un rechazo pasa a Rechazado" contradice "si no coinciden va a Arbitraje". | Dos rechazos: Rechazado. Una aprobación y un rechazo: Arbitraje (regla de la Fase 1). | Aprobado por SD el 2026-12-08 |
 | H-08 | Baja | README "Empezar"; arquitectura "Estructura del monorepo" | El README dice `npm install` y `npm run dev`; la arquitectura usa pnpm workspaces. | La Historia 1.1 actualiza el README a pnpm. | Anotado en la Historia 1.1 |
 | H-09 | Media (contenido) | PRD FR16; Historia 1.9 | El consentimiento en video LSM y el texto en español son contenido que alguien debe producir; no hay historia para eso. | Queda como parte humana de la Historia 1.9 (`hitl`). | Aplicado |
 | H-10 | Media | PRD Historia 2.1, criterio 2; arquitectura "JSON Schema" | La evaluación se parte "por sesión de grabación", pero el esquema de toma no tiene un campo de sesión. | Agregar `capture.session_id` al esquema 1.1.0 en la Historia 1.1. | Anotado en las Historias 1.1 y 1.11 |
@@ -54,6 +54,8 @@ Severidad: **Alta** bloquea una historia; **Media** cambia un criterio o un ries
 | H-15 | Baja | Fase 1 "Esquema JSON"; arquitectura "Formato del archivo de toma"; PRD Historia 1.1 | La Historia 1.1 del PRD dice "tipos de la Fase 1", pero la arquitectura cambió el esquema a 1.1.0 (`entry` en vez de `phrase`, estados fuera del archivo). | La Historia 1.1 usa el esquema 1.1.0 de la arquitectura. | Aplicado |
 | H-16 | Media | PRD "Criterios de éxito" | Grabar 30 tomas por frase, el vocabulario y la clase "otra cosa" es trabajo de días y no tenía ticket. | Nueva **Historia 1.11: Grabar y publicar el paquete 0.1.0-beta** (`hitl`). | Aplicado |
 | H-17 | Baja | PRD "Objetivos de diseño de la interfaz" | No hay especificación de UX (pantallas con estados y flujos); el PRD lista pantallas. | Opcional: una sesión con Sally (UX) antes de la Historia 1.2. No bloquea. | Recomendación |
+| H-19 | Alta | [frases-beta.md](frases-beta.md); arquitectura "Reconocimiento y retroalimentación" | Las respuestas a nombre, edad, dirección y teléfono necesitan reconocer el alfabeto manual y los números en secuencia. La arquitectura solo segmenta señas que vuelven a pose neutra, y varias letras llevan movimiento. | Nueva **PC-06: deletreo y números**. En el simulador, el texto deletreado se muestra sin calificarlo como correcto o incorrecto. | Aplicado en `epic-pruebas-de-concepto` |
+| H-20 | Media (datos) | [frases-beta.md](frases-beta.md); Historia 1.11 | Con alfabeto, dígitos y vocabulario, el paquete pasa de unas 300 tomas a unas 2,000 con 30 por entrada. | Considerar 20 tomas por letra y dígito. | Pregunta abierta |
 | H-18 | Media | PRD Historia 2.4 | Nadie tiene asignado grabar los videos del instructor del diálogo ni escribir el guion. | Queda como `unknown` en la entrada 2.4. | Pregunta abierta |
 
 ## Comprobaciones de BMAD sobre el árbol de tickets
@@ -73,7 +75,7 @@ Corridas con `tickets.py status` y `tickets.py trace` sobre `docs/initiative-bet
 
 | Orden | Épica | Historias | Estado |
 | --- | --- | --- | --- |
-| 1 | [Pruebas de concepto](tickets/epic-pruebas-de-concepto/epic-pruebas-de-concepto.md) | PC-01 a PC-05 (5 spikes con archivo) | Refinada; spikes en espera de tu aprobación |
+| 1 | [Pruebas de concepto](tickets/epic-pruebas-de-concepto/epic-pruebas-de-concepto.md) | PC-01 a PC-06 (6 spikes con archivo) | Refinada; spikes en espera de tu aprobación |
 | 2 | [Épica 1: LSM Data Studio](tickets/epic-data-studio/epic-data-studio.md) | 1.1 a 1.11 (11 historias con archivo) | Refinada; historias en espera de tu aprobación |
 | 3 | [Épica 2: Simulador](tickets/epic-simulador/epic-simulador.md) | 2.1 a 2.6 (entradas) | Sin refinar hasta terminar PC-04 |
 | 4 | [Épica 3: Vocabulario](tickets/epic-vocabulario/epic-vocabulario.md) | 3.1 a 3.3 (entradas) | Sin refinar hasta terminar la Épica 2 |
@@ -84,6 +86,7 @@ Trabajo en paralelo posible: PC-01, PC-03 y PC-05 no dependen entre sí. Dentro 
 
 ## Qué necesito de ti
 
-1. Aprobar o corregir H-03 (estados) y H-07 (regla de arbitraje). Con eso la Historia 1.1 pasa a `refined: true`.
-2. La lista de las 10 frases y sus señas sueltas (H-02), y las 3 para PC-04.
-3. Aprobar las historias de la Épica 1 y los spikes; un sí aprueba todo y los marca `refined: true`.
+1. ~~H-03 y H-07~~: aprobados por SD el 2026-12-08.
+2. Confirmar la lista de [frases-beta.md](frases-beta.md) y cómo señas las edades de dos cifras (H-02).
+3. Decidir si bastan 20 tomas por letra (H-20).
+4. Aprobar las historias de la Épica 1 y los spikes; un sí los marca `refined: true`.

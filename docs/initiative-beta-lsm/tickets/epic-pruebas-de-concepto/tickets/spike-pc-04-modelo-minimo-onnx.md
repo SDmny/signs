@@ -49,4 +49,4 @@ AD-07 (PyTorch a ONNX con ONNX Runtime Web) y AD-08 (retroalimentación por plan
 ## Notes
 
 - Las tomas de esta prueba son `provenance: beta` y no entran al paquete `0.1.0-beta`; sirven solo para la prueba.
-- Open question: ¿Qué 3 frases usar? Se sugiere elegirlas de las 10 de la beta, incluida una con rasgo no manual obligatorio. Dueño: SD.
+- Assumption: Las 3 frases son la 1 (¿Cómo te llamas?), la 3 (¿Cómo te sientes?) y la 6 (¿Tienes fiebre?) de [frases-beta.md](../../../frases-beta.md): dos preguntas qu y una sí/no.
