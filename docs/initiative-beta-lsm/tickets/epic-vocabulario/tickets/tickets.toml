@@ -1,0 +1,39 @@
+# Historias de la Épica 3 en orden de construcción. id = número de historia del PRD (3.1 = id 1).
+
+[[entry]]
+id = 1
+type = "story"
+title = "Mazos y tarjetas de reconocimiento"
+description = "Cada paquete genera un mazo con sus señas sueltas; la tarjeta muestra el video maestro y cuatro opciones de la misma categoría, y funciona sin conexión."
+verify = "En modo avión el estudiante abre el mazo de la beta, responde una tarjeta y ve la respuesta correcta; puede repetir el video a media velocidad."
+okrs = ["OKR-5"]
+invariants = ["INV-1", "INV-10"]
+after = ["2.5"]
+hitl = false
+risk = "low"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Tarjetas de producción con cámara"
+description = "El estudiante ve una palabra, hace la seña frente a la cámara y la app la evalúa con el modelo de señas sueltas y la retroalimentación por capa."
+verify = "El autor hace 10 señas sueltas en tarjetas de producción y la app reconoce al menos 8, mostrando su esqueleto junto al video maestro."
+okrs = ["OKR-2"]
+invariants = ["INV-1"]
+after = [1, "2.3"]
+hitl = true
+risk = "high"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Repetición espaciada y progreso"
+description = "Tras cada tarjeta el estudiante califica la dificultad y ts-fsrs programa el siguiente repaso; desde un diálogo fallido puede ir a las tarjetas de las señas que falló."
+verify = "El mazo muestra cuántas tarjetas tocan hoy y cuántas son nuevas; tras fallar un diálogo, el botón lleva a las tarjetas de esas señas."
+invariants = ["INV-1"]
+after = [2, "2.4"]
+hitl = false
+risk = "low"
+refine = true

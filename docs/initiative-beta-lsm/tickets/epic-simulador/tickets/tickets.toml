@@ -1,0 +1,80 @@
+# Historias de la Épica 2 en orden de construcción. id = número de historia del PRD (2.1 = id 1).
+# Entradas sin archivo: se detallan al tomar la épica, después de PC-04.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Entrenamiento y exportación del modelo de frases"
+description = "Un script de ml/ entrena con el paquete 0.1.0-beta un clasificador de 10 frases más 'otra cosa', lo evalúa por sesión y lo exporta a ONNX con su manifiesto y plantillas."
+verify = "El comando de entrenamiento imprime exactitud y matriz de confusión por sesión y deja model.onnx, templates.f16.bin y su manifiesto en Storage."
+okrs = ["OKR-2"]
+invariants = ["INV-9"]
+after = ["1.11", "4.4"]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Reconocimiento en el navegador"
+description = "La app detecta inicio y fin de la frase del estudiante y la reconoce con ONNX Runtime Web en menos de 500 ms, sin enviar nada fuera del dispositivo."
+verify = "El autor hace una frase frente a la cámara y la app muestra cuál fue en menos de 500 ms; el registro de red no muestra ninguna subida."
+okrs = ["OKR-2"]
+invariants = ["INV-1"]
+after = [1]
+hitl = true
+risk = "high"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Retroalimentación por capa"
+description = "La app compara la frase del estudiante con la plantilla y califica por separado manos, trayectoria y expresión facial, con un mensaje corto de qué corregir."
+verify = "El autor hace una pregunta sí/no sin subir las cejas y la capa de rostro se pone roja con el mensaje 'Sube las cejas'."
+okrs = ["OKR-6"]
+invariants = ["INV-1", "INV-10"]
+after = [2]
+hitl = true
+risk = "high"
+refine = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "Diálogo de urgencias"
+description = "El estudiante practica un escenario de 3 a 4 turnos con el instructor en video, definido en un guion JSON, y termina con un resumen de lo logrado."
+verify = "Otra persona distinta del autor recorre el diálogo completo y ve el resumen final."
+okrs = ["OKR-7"]
+invariants = ["INV-10"]
+after = [3]
+hitl = true
+risk = "medium"
+refine = true
+unknown = "¿Cuál es el guion del escenario de urgencias y quién graba los videos del instructor?"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Modo demo sin conexión y aviso de beta"
+description = "Tras la primera carga, la app, el modelo y los videos del diálogo funcionan sin conexión, y cada pantalla deja claro que las señas no están validadas."
+verify = "En modo avión se recorre el diálogo completo; la etiqueta de beta aparece en todas las pantallas y 'Acerca de la beta' muestra trained_on."
+okrs = ["OKR-5"]
+invariants = ["INV-11"]
+after = [4]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 6
+type = "story"
+title = "Perfiles y descarga de paquetes"
+description = "El estudiante elige su perfil (Paramédico, Recepción o Trabajo Social) y descarga solo sus paquetes, con aviso de actualización y progreso guardado en el dispositivo."
+verify = "Un estudiante demo elige Paramédico, descarga su paquete, y al publicar una versión nueva la app avisa y actualiza sin perder su progreso."
+invariants = ["INV-1"]
+after = [5]
+hitl = false
+risk = "medium"
+refine = true

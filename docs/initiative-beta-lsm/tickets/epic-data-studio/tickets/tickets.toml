@@ -1,0 +1,149 @@
+# Historias de la Épica 1 en orden de construcción. id = número de historia del PRD (1.1 = id 1).
+
+[[entry]]
+id = 1
+type = "story"
+title = "Base del proyecto y esquema compartido"
+description = "El monorepo, el esquema de toma 1.1.0, las tablas con políticas base y el inicio de sesión por invitación quedan desplegados, para construir encima sin rehacer la estructura. El autor crea las cuentas de Supabase y del hosting."
+verify = "En la URL desplegada, la cuenta invitada del autor inicia sesión como Administrador y ve la página que pide permiso de cámara."
+covers = ["E01-REQ-27"]
+invariants = ["INV-5", "INV-9"]
+after = ["epic-pruebas-de-concepto"]
+hitl = true
+risk = "high"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Catálogo y ficha de frase"
+description = "El autor registra cada frase con su información lingüística, rasgos no manuales y video maestro, para que las tomas tengan contexto."
+verify = "El autor crea una frase con glosa, rasgo 'pregunta sí/no' y video maestro, y la ve en el catálogo con 0 tomas."
+covers = ["E01-REQ-01", "E01-REQ-02", "E01-REQ-03"]
+invariants = ["INV-5", "INV-10"]
+after = [1]
+hitl = false
+risk = "low"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Vista de cámara con landmarks y verificación previa"
+description = "El autor ve en vivo lo que MediaPipe detecta y un aviso por cada condición que falla, y solo puede grabar con todo en verde."
+verify = "Con una mano fuera de cuadro el indicador de esa mano se pone rojo y el botón de grabar se deshabilita; los fps se mantienen en 20 o más."
+covers = ["E01-REQ-04", "E01-REQ-05", "E01-REQ-28"]
+invariants = ["INV-10"]
+after = [1]
+hitl = true
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "Grabación guiada y archivo de toma"
+description = "El autor graba una frase guiado por el video maestro y obtiene una toma .lsm.json.gz menor a 1 MB con sus métricas de calidad, sin subir video."
+verify = "El autor graba una toma de 5 s; aparece en Storage un .lsm.json.gz menor a 1 MB que pasa el validador del esquema, y no hay ningún video subido."
+covers = ["E01-REQ-06", "E01-REQ-07", "E01-REQ-08", "E01-REQ-09"]
+invariants = ["INV-2", "INV-7", "INV-E01-1"]
+after = [2, 3]
+hitl = true
+risk = "high"
+refine = true
+
+[[entry]]
+id = 5
+type = "story"
+title = "Revisión de toma y estados"
+description = "El autor revisa cada toma junto al video maestro, la recorta o descarta, y la marca validado_autor, para que solo datos buenos entren al paquete."
+verify = "El autor recorta una toma, la marca validado_autor y ve los dos cambios en su historial; la toma recortada es un archivo nuevo."
+covers = ["E01-REQ-10", "E01-REQ-11", "E01-REQ-12"]
+invariants = ["INV-3", "INV-E01-1", "INV-E01-2"]
+after = [4]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 6
+type = "story"
+title = "Publicación y exportación de paquetes"
+description = "El Curador publica un paquete 0.x.y-beta inmutable con manifiesto y hashes, y ml/ lo exporta a JSON y NumPy con particiones por señante."
+verify = "Se publica 0.0.1-beta con 2 tomas; editarlo falla; el comando de exportación de ml/ produce los .npy y verifica cada sha256."
+covers = ["E01-REQ-13", "E01-REQ-14"]
+invariants = ["INV-3", "INV-4", "INV-6", "INV-9"]
+after = [5]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 7
+type = "story"
+title = "Roles y cuentas"
+description = "El Administrador invita personas con uno de los seis roles y cada quien ve y hace solo lo que le toca, con permisos probados en la base."
+verify = "supabase test db pasa una prueba por rol con intentos prohibidos; una cuenta demo muestra su marca y sus tomas quedan como demo."
+covers = ["E01-REQ-16", "E01-REQ-17", "E01-REQ-30"]
+okrs = ["OKR-4"]
+invariants = ["INV-3", "INV-5"]
+after = [1]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 8
+type = "story"
+title = "Doble revisión con rúbrica y arbitraje"
+description = "Intérprete y validador sordo califican tomas con la rúbrica de cinco dimensiones, y el Curador arbitra cuando no coinciden."
+verify = "Con cuentas demo, una toma aprobada por ambos pasa a Validado y otra con decisiones opuestas aparece en Arbitraje; nadie puede revisar su propia toma."
+covers = ["E01-REQ-18", "E01-REQ-19", "E01-REQ-20"]
+okrs = ["OKR-3"]
+invariants = ["INV-8", "INV-E01-2"]
+after = [5, 7]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 9
+type = "story"
+title = "Consentimiento, revocación y bitácora"
+description = "Cada Contribuidor firma un consentimiento por alcances en LSM y español antes de grabar, puede revocarlo, y la bitácora registra todo. El autor graba el video del consentimiento en LSM."
+verify = "Una cuenta demo sin consentimiento no puede grabar; tras firmar graba; al revocar sus tomas pasan a Retirado y la bitácora muestra los tres eventos."
+covers = ["E01-REQ-21", "E01-REQ-22", "E01-REQ-23", "E01-REQ-31"]
+okrs = ["OKR-3"]
+invariants = ["INV-6", "INV-7", "INV-E01-2"]
+after = [6, 7]
+hitl = true
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 10
+type = "story"
+title = "Variantes, señas sueltas, tablero y captura sin conexión"
+description = "El Curador organiza variantes y señas sueltas, ve en un tablero qué falta grabar, y un Contribuidor graba sin red y sincroniza después."
+verify = "Con la red apagada se graba una toma que sube sola al volver la red; el tablero marca en rojo las frases con menos de 30 tomas."
+covers = ["E01-REQ-15", "E01-REQ-24", "E01-REQ-25", "E01-REQ-26"]
+invariants = ["INV-2"]
+after = [4, 7]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 11
+type = "story"
+title = "Grabar y publicar el paquete 0.1.0-beta"
+description = "El autor graba las 10 frases, su vocabulario y movimientos de 'otra cosa' con 30 tomas cada una y publica 0.1.0-beta. Es trabajo de datos del autor, no de código."
+verify = "El manifiesto de 0.1.0-beta lista al menos 30 tomas validado_autor por frase y el tablero no marca ninguna frase bajo la meta."
+covers = ["E01-REQ-29"]
+okrs = ["OKR-1"]
+invariants = ["INV-4"]
+after = [6, 10]
+hitl = true
+risk = "medium"
+refine = true
+unknown = "¿Cuáles son las 10 frases de la beta y sus señas sueltas?"
