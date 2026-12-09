@@ -54,8 +54,8 @@ Severidad: **Alta** bloquea una historia; **Media** cambia un criterio o un ries
 | H-15 | Baja | Fase 1 "Esquema JSON"; arquitectura "Formato del archivo de toma"; PRD Historia 1.1 | La Historia 1.1 del PRD dice "tipos de la Fase 1", pero la arquitectura cambió el esquema a 1.1.0 (`entry` en vez de `phrase`, estados fuera del archivo). | La Historia 1.1 usa el esquema 1.1.0 de la arquitectura. | Aplicado |
 | H-16 | Media | PRD "Criterios de éxito" | Grabar 30 tomas por frase, el vocabulario y la clase "otra cosa" es trabajo de días y no tenía ticket. | Nueva **Historia 1.11: Grabar y publicar el paquete 0.1.0-beta** (`hitl`). | Aplicado |
 | H-17 | Baja | PRD "Objetivos de diseño de la interfaz" | No hay especificación de UX (pantallas con estados y flujos); el PRD lista pantallas. | Opcional: una sesión con Sally (UX) antes de la Historia 1.2. No bloquea. | Recomendación |
-| H-19 | Alta | [frases-beta.md](frases-beta.md); arquitectura "Reconocimiento y retroalimentación" | Las respuestas a nombre, edad, dirección y teléfono necesitan reconocer el alfabeto manual y los números en secuencia. La arquitectura solo segmenta señas que vuelven a pose neutra, y varias letras llevan movimiento. | Nueva **PC-06: deletreo y números**. En el simulador, el texto deletreado se muestra sin calificarlo como correcto o incorrecto. | Aplicado en `epic-pruebas-de-concepto` |
-| H-20 | Media (datos) | [frases-beta.md](frases-beta.md); Historia 1.11 | Con alfabeto, dígitos y vocabulario, el paquete pasa de unas 300 tomas a unas 2,000 con 30 por entrada. | Considerar 20 tomas por letra y dígito. | Pregunta abierta |
+| H-19 | Alta | [frases-beta.md](frases-beta.md); arquitectura "Reconocimiento y retroalimentación" | Las respuestas a nombre, edad, escala de dolor y medicamentos necesitan reconocer el alfabeto manual y los números en secuencia. La arquitectura solo segmenta señas que vuelven a pose neutra, y varias letras llevan movimiento. | Nueva **PC-06: deletreo y números**. En el simulador, el texto deletreado se muestra sin calificarlo como correcto o incorrecto. | Aplicado en `epic-pruebas-de-concepto` |
+| H-20 | Media (datos) | [frases-beta.md](frases-beta.md); Historia 1.11 | Con alfabeto, números y vocabulario, la grabación pasa de unas 300 tomas a unas 2,570. | SD aprobó 20 tomas por letra y número (2026-12-09). Unas 11 horas de grabación; letras y números van en un paquete reutilizable. | Decidido |
 | H-18 | Media | PRD Historia 2.4 | Nadie tiene asignado grabar los videos del instructor del diálogo ni escribir el guion. | Queda como `unknown` en la entrada 2.4. | Pregunta abierta |
 
 ## Comprobaciones de BMAD sobre el árbol de tickets
@@ -87,6 +87,5 @@ Trabajo en paralelo posible: PC-01, PC-03 y PC-05 no dependen entre sí. Dentro 
 ## Qué necesito de ti
 
 1. ~~H-03 y H-07~~: aprobados por SD el 2026-12-08.
-2. Confirmar la lista de [frases-beta.md](frases-beta.md) y cómo señas las edades de dos cifras (H-02).
-3. Decidir si bastan 20 tomas por letra (H-20).
-4. Aprobar las historias de la Épica 1 y los spikes; un sí los marca `refined: true`.
+2. Confirmar las frases 9 y 10 y las glosas de [frases-beta.md](frases-beta.md) (H-02). Los números y las 20 tomas por letra ya están decididos.
+3. Aprobar las historias de la Épica 1 y los spikes; un sí los marca `refined: true`.

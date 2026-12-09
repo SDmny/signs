@@ -1,7 +1,7 @@
 ---
 id: 6
 type: spike
-title: "PC-06: El alfabeto manual y los dígitos se reconocen letra por letra en el navegador"
+title: "PC-06: El alfabeto manual y los números se reconocen en secuencia en el navegador"
 parent: epic-pruebas-de-concepto
 covers: [PC-REQ-08]
 context:
@@ -13,24 +13,25 @@ hitl: true
 risk: high
 ---
 
-# PC-06: El alfabeto manual y los dígitos se reconocen letra por letra en el navegador
+# PC-06: El alfabeto manual y los números se reconocen en secuencia en el navegador
 
 ## Description
 
-Las frases de la beta piden nombre, edad, dirección y teléfono, así que el estudiante responde deletreando y con números. La arquitectura solo segmenta señas que vuelven a pose neutra; el deletreo encadena letras sin volver a ella, y varias letras (J, K, Ñ, Q, X, Z) llevan movimiento. Esperan esta prueba: las Historias 1.11, 2.2 y 2.4.
+Las frases de la beta piden nombre, edad, escala de dolor y medicamentos, así que el estudiante responde deletreando y con números. La arquitectura solo segmenta señas que vuelven a pose neutra; el deletreo encadena letras sin volver a ella, y varias letras (J, K, Ñ, Q, X, Z) llevan movimiento. Esperan esta prueba: las Historias 1.11, 2.2 y 2.4.
 
 ## Approach
 
-1. El autor graba cada letra del alfabeto manual y los dígitos 0 a 9, 20 tomas cada uno, con la página de PC-01 y el codec de PC-03.
+1. El autor graba cada letra del alfabeto manual y los números 0 a 19 y las decenas 20 a 90, 20 tomas cada uno, con la página de PC-01 y el codec de PC-03.
 2. Entrenar un clasificador pequeño solo con la mano dominante en marco local (63 valores por cuadro) sobre ventanas cortas.
 3. Segmentar en vivo por pausa: una letra se acepta cuando la mano se sostiene 0.3 s; las letras con movimiento usan una ventana de 0.6 s.
 4. Mostrar el texto reconocido en pantalla mientras el autor deletrea.
-5. Medir exactitud por letra y por palabra completa, y latencia por letra.
-6. Tiempo máximo: 3 días, de los que 1 es grabación.
+5. Convertir una secuencia de números a su valor con las dos formas que usa SD: decena más unidad (TREINTA UNO) y dígitos seguidos (TRES UNO); ambas dan 31.
+6. Medir exactitud por letra y por palabra completa, y latencia por letra.
+7. Tiempo máximo: 3 días, de los que 1 es grabación.
 
 ## Acceptance Criteria
 
-1. **Reconocimiento:** El autor deletrea su nombre y dicta un número de 4 dígitos; la página muestra el texto correcto en 8 de 10 intentos.
+1. **Reconocimiento:** El autor deletrea su nombre y seña una edad de dos cifras en sus dos formas; la página muestra el texto y el número correctos en 8 de 10 intentos.
    Verify: tabla en `pc-06-resultado.md`, sección "Mediciones", con exactitud por letra.
 2. **Letras con movimiento:** La nota dice qué letras se confunden y si las de movimiento necesitan otro modelo.
    Verify: matriz de confusión en la nota.
@@ -49,4 +50,5 @@ Las frases de la beta piden nombre, edad, dirección y teléfono, así que el es
 ## Notes
 
 - Decision: 2026-12-08 — Prueba agregada tras el criterio de frases de SD (respuestas con letras y números variados).
+- Decision: 2026-12-09 — Letras y números son entradas `sign` de un paquete propio "Deletreo y números"; un diálogo declara la respuesta por tipo (`deletreo`, `numero`), así que cualquier pregunta nueva los reutiliza.
 - Assumption: En el simulador, una respuesta deletreada se muestra como texto reconocido y no se califica como correcta o incorrecta, porque cada estudiante tiene su propio nombre.

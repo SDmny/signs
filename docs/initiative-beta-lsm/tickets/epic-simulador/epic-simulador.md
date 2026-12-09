@@ -59,5 +59,5 @@ En la laptop de la demo, el autor recorre en modo avión un diálogo de urgencia
 ## Notes
 
 - Decision: 2026-12-08 — La épica queda sin refinar (`refined: false`) y sus historias como entradas: PC-04 puede cambiar AD-07 y AD-08, así que los criterios detallados se escriben al tomarla.
-- Assumption: El guion del escenario es el de [frases-beta.md](../../frases-beta.md): frases 1, 2, 3 o 4, y 6. Las respuestas abiertas (nombre, edad) se muestran como texto reconocido, sin calificarlas como correctas o incorrectas.
+- Assumption: El guion del escenario es el de [frases-beta.md](../../frases-beta.md): frases 1, 2, 4 y 9. Las respuestas abiertas (nombre, edad) se muestran como texto reconocido, sin calificarlas como correctas o incorrectas.
 - Open question: FR27 mezcla "Acerca de la beta" (Historia 2.5) con la repetición espaciada (Historia 3.3); conviene separarlo (H-11).

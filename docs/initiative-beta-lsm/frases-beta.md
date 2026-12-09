@@ -1,12 +1,14 @@
 ---
 title: "Frases y vocabulario de la beta (propuesta)"
 status: draft
-date: 2026-12-08
+date: 2026-12-09
 ---
 
 # Frases y vocabulario de la beta (propuesta)
 
-Diez preguntas que el personal hace en el día a día o en una cita médica. Criterio de SD (2026-12-08): preguntas comunes con respuestas de sentimientos (día a día), síntomas (médico) y datos personales, que obligan a responder con letras y números variados. Es material de prueba, no un paquete validado.
+Diez preguntas que el personal hace en el día a día o en una cita médica. Criterio de SD: preguntas comunes con respuestas de sentimientos (día a día), síntomas (médico) y datos que obligan a responder con letras y números variados. Es material de prueba, no un paquete validado.
+
+Decisión de SD (2026-12-09): no se piden datos sensibles como domicilio o teléfono, aunque no se guarden, para que nadie piense que el proyecto recoge su información.
 
 Las glosas son una propuesta de orden (pregunta al final, como en el ejemplo `TÚ DOLOR DÓNDE` de la Fase 1). SD las corrige según como las seña.
 
@@ -14,36 +16,52 @@ Las glosas son una propuesta de orden (pregunta al final, como en el ejemplo `T�
 
 | # | Español | Glosa propuesta | Rasgo no manual obligatorio | Tipo de respuesta |
 | --- | --- | --- | --- | --- |
-| 1 | ¿Cómo te llamas? | TU NOMBRE QUÉ | Pregunta qu (cejas fruncidas) | Deletreo del nombre |
+| 1 | ¿Cómo te llamas? | TU NOMBRE QUÉ | Pregunta qu (cejas fruncidas) | Deletreo |
 | 2 | ¿Cuántos años tienes? | TU EDAD CUÁNTOS | Pregunta qu | Número |
 | 3 | ¿Cómo te sientes? | TÚ SENTIR CÓMO | Pregunta qu | Sentimiento |
 | 4 | ¿Dónde te duele? | TÚ DOLOR DÓNDE | Pregunta qu | Parte del cuerpo |
 | 5 | ¿Desde cuándo te sientes así? | TÚ SENTIR ASÍ DESDE-CUÁNDO | Pregunta qu | Número y unidad de tiempo |
 | 6 | ¿Tienes fiebre? | TÚ FIEBRE TENER | Pregunta sí/no (cejas arriba) | Sí o no |
-| 7 | ¿Tomas algún medicamento? | TÚ MEDICINA TOMAR | Pregunta sí/no | Sí o no, y deletreo del nombre del medicamento |
+| 7 | ¿Tomas algún medicamento? | TÚ MEDICINA TOMAR | Pregunta sí/no | Sí o no, y deletreo del medicamento |
 | 8 | ¿Eres alérgico a algo? | TÚ ALERGIA TENER | Pregunta sí/no | Sí o no, y deletreo |
-| 9 | ¿Dónde vives? | TÚ VIVIR DÓNDE | Pregunta qu | Deletreo de colonia o ciudad y números de la dirección |
-| 10 | ¿Cuál es tu número de teléfono? | TU TELÉFONO NÚMERO CUÁL | Pregunta qu | Secuencia de dígitos |
+| 9 | Del 1 al 10, ¿cuánto te duele? | DOLOR UNO HASTA DIEZ CUÁNTO | Pregunta qu | Número del 1 al 10 |
+| 10 | ¿Qué comiste hoy? | HOY TÚ COMER QUÉ | Pregunta qu | Vocabulario de comida o deletreo |
 
-Reparto: 2 de datos personales básicos (1, 2), 1 de sentimientos (3), 5 médicas (4 a 8) y 2 de datos de contacto (9, 10). Hay 6 preguntas qu y 3 de sí/no, así que la retroalimentación de cejas (OKR-6) se prueba en los dos sentidos.
+Reparto: 2 de datos personales no sensibles (1, 2), 1 de sentimientos (3), 6 médicas (4 a 9) y 1 del día a día con interés médico (10). Hay 7 preguntas qu y 3 de sí/no, así que la retroalimentación de cejas (OKR-6) se prueba en los dos sentidos.
 
-## Vocabulario de respuestas (señas sueltas)
+## Letras y números: vocabulario reutilizable
 
-| Grupo | Señas | Cuántas |
-| --- | --- | --- |
-| Sentimientos | BIEN, MAL, CANSADO, TRISTE, CONTENTO, ENOJADO, PREOCUPADO, NERVIOSO | 8 |
-| Partes del cuerpo | CABEZA, GARGANTA, PECHO, ESTÓMAGO, ESPALDA, BRAZO, PIERNA | 7 |
-| Síntomas | DOLOR, FIEBRE, TOS, MAREO, VÓMITO | 5 |
-| Respuestas | SÍ, NO, NO-SABER | 3 |
-| Tiempo | HORA, DÍA, SEMANA, MES, AÑO, AYER, HOY | 7 |
-| Alfabeto manual (dactilología) | Las letras del alfabeto de la LSM, incluidas las que llevan movimiento (J, K, Ñ, Q, X, Z) | ~27 |
-| Números | 0 a 9 para dígitos; las formas de decenas que use SD para edades | 10 o más |
+El alfabeto manual y los números no pertenecen a una pregunta. Son entradas `sign` de un paquete propio, **"Deletreo y números"**, que cualquier frase o diálogo puede usar. En el guion de un diálogo, una respuesta se declara por tipo (`deletreo`, `numero`, `si_no` o una lista de entradas), no por pregunta. Así, una pregunta nueva que pida un número o un nombre no requiere grabar nada más.
 
-Con 30 tomas por entrada serían unas 2,000 tomas (300 de frases, 900 de vocabulario, 800 de letras). Ver H-20 en la revisión del PO.
+Cómo se señan los números (SD, 2026-12-09):
+
+- Del 1 al 19, cada número tiene su propia seña.
+- Desde el 20 hay señas de decenas (20, 30, 40… 90).
+- Un número de dos cifras se acepta de dos formas: decena más unidad (TREINTA UNO = 31) o dígitos seguidos (TRES UNO = 31).
+
+El reconocedor convierte cualquiera de las dos formas al mismo número.
+
+## Vocabulario y tomas
+
+| Grupo | Entradas | Cuántas | Tomas por entrada | Tomas |
+| --- | --- | --- | --- | --- |
+| Frases | Las 10 de arriba | 10 | 30 | 300 |
+| Sentimientos | BIEN, MAL, CANSADO, TRISTE, CONTENTO, ENOJADO, PREOCUPADO, NERVIOSO | 8 | 30 | 240 |
+| Partes del cuerpo | CABEZA, GARGANTA, PECHO, ESTÓMAGO, ESPALDA, BRAZO, PIERNA | 7 | 30 | 210 |
+| Síntomas | DOLOR, FIEBRE, TOS, MAREO, VÓMITO | 5 | 30 | 150 |
+| Respuestas | SÍ, NO, NO-SABER, NADA | 4 | 30 | 120 |
+| Tiempo | HORA, DÍA, SEMANA, MES, AÑO, AYER, HOY | 7 | 30 | 210 |
+| Comida | DESAYUNO, COMIDA, CENA, AGUA, PAN, FRUTA | 6 | 30 | 180 |
+| Alfabeto manual | Letras de la LSM, incluidas las de movimiento (J, K, Ñ, Q, X, Z) | ~27 | 20 | ~540 |
+| Números | 0 a 19 y decenas 20 a 90 | 28 | 20 | 560 |
+| Otra cosa | Movimientos sin significado | 1 | 60 | 60 |
+| **Total** | | **~103** | | **~2,570** |
+
+**¿Es factible?** Sí. Una toma dura unos 5 s, y con la cuenta regresiva y la revisión son unos 15 s. 2,570 tomas son unas 11 horas de grabación, o 11 sesiones de una hora repartidas en varias semanas, cambiando ropa, luz y distancia entre sesiones, que es justo lo que pide el PRD. El código se puede construir en paralelo: la grabación empieza en cuanto la Historia 1.4 graba tomas y la 1.6 publica paquetes. Si hace falta recortar, bajar el vocabulario a 20 tomas ahorra unas 370.
 
 ## Escenario del simulador (Historia 2.4)
 
-Un primer contacto en urgencias de 4 turnos: frases 1, 2, 3 o 4, y 6. El estudiante responde con su nombre deletreado, su edad, un síntoma o sentimiento y sí o no.
+Primer contacto en urgencias de 4 turnos: frases 1, 2, 4 y 9. El estudiante deletrea su nombre, da su edad, señala dónde le duele y califica el dolor del 1 al 10. El nombre deletreado se muestra como texto y no se califica.
 
 ## Tres frases para PC-04
 
@@ -51,5 +69,5 @@ Un primer contacto en urgencias de 4 turnos: frases 1, 2, 3 o 4, y 6. El estudia
 
 ## Pendiente de SD
 
-- Confirmar o corregir la lista y las glosas.
-- Decir cómo seña SD las edades de dos cifras (para fijar los números del vocabulario).
+- Confirmar las frases 9 y 10 y las glosas.
+- Confirmar cuántas letras tiene el alfabeto que usas (27 o más, si incluye LL y RR).

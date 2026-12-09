@@ -67,9 +67,9 @@ refine = true
 [[entry]]
 id = 6
 type = "spike"
-title = "PC-06: El alfabeto manual y los dígitos se reconocen letra por letra en el navegador"
-description = "El autor graba el alfabeto manual y los dígitos 0 a 9; un modelo pequeño los reconoce en secuencia y muestra el texto, para responder nombre, edad y teléfono."
-verify = "El autor deletrea su nombre y dicta un número de 4 dígitos frente a la cámara, y la página muestra el texto correcto en 8 de 10 intentos."
+title = "PC-06: El alfabeto manual y los números se reconocen en secuencia en el navegador"
+description = "El autor graba el alfabeto manual y los números (0 a 19 y decenas); un modelo pequeño los reconoce en secuencia y muestra el texto o el número, reutilizable por cualquier pregunta."
+verify = "El autor deletrea su nombre y seña 31 como TREINTA UNO y como TRES UNO, y la página muestra el resultado correcto en 8 de 10 intentos."
 covers = ["PC-REQ-08"]
 okrs = ["OKR-2"]
 invariants = ["INV-1"]
