@@ -1,0 +1,66 @@
+# Integración continua: en cada push a develop y en cada PR se corren las pruebas
+# y SonarQube Cloud revisa la calidad del código (quality gate).
+name: CI
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas-y-calidad:
+    name: Pruebas y quality gate
+    runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # SonarQube Cloud usa el historial para saber qué código es nuevo
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Instalar pytest
+        run: pip install pytest pytest-cov
+
+      - name: Pruebas de TypeScript (node --test) con cobertura
+        run: >
+          node --test --experimental-test-coverage
+          --test-coverage-exclude='**/*.test.ts'
+          --test-reporter=spec --test-reporter-destination=stdout
+          --test-reporter=lcov --test-reporter-destination=lcov.info
+          'spikes/**/*.test.ts'
+
+      - name: Pruebas de Python (pytest) con cobertura
+        run: python -m pytest spikes --cov=spikes --cov-report=xml:coverage.xml --cov-report=term
+
+      - name: PC-03 · medir el archivo de toma
+        run: node spikes/pc-03-codec/measure.mjs
+
+      - name: PC-03 · paridad TypeScript-Python sobre la toma dorada
+        run: python -I spikes/pc-03-codec/decode.py
+
+      - name: Análisis de SonarQube Cloud y quality gate
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@v8
+        with:
+          args: >
+            -Dsonar.qualitygate.wait=true
+
+      - name: Aviso si falta SONAR_TOKEN
+        if: env.SONAR_TOKEN == ''
+        run: echo "::warning::Falta el secreto SONAR_TOKEN; se omitió el análisis de SonarQube Cloud."
