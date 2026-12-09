@@ -82,9 +82,13 @@ Datos de la [página de precios](https://supabase.com/pricing) y la [guía de SM
 | Hook de token | Incluido | AD-04 funciona sin pagar |
 | Usuarios activos al mes | 50,000 | Sobra |
 
-**Propuesta sobre el almacenamiento**, a decidir por SD antes de la Historia 1.11: (a) guardar las tomas con delta en el tiempo, que PC-03 midió en ~30 % menos (≈0.87 GB, justo); (b) dejar en Supabase solo las tomas del paquete publicado y archivar las rechazadas; o (c) pasar a Pro (25 USD al mes) cuando entren datos reales. Para la demo basta (b).
+**Almacenamiento: decisión de SD (2026-12-09), registrada como AD-11 en la arquitectura.**
+
+- **Beta:** Supabase Storage guarda solo las tomas que forman parte de un paquete publicado y, mientras dura su revisión, las que están en revisión. Borradores, rechazadas y retiradas se quedan en el dispositivo del autor o se borran; la fila en `samples` conserva la ruta y el sha256 para rastrearlas. Así el total queda por debajo de 1 GB.
+- **Si el DIF se suma y crece el volumen:** los archivos pasan a Cloudflare R2 (10 GB gratis) y Supabase sigue con la base de datos, Auth y los permisos.
+- Descartadas por ahora: guardar con delta en el tiempo (≈0.87 GB, demasiado justo) y Supabase Pro (25 USD al mes).
 
 ## Pendiente del autor
 
 - Crear el proyecto Supabase de la beta en la capa gratuita (paso 6 del ticket). No hace falta para la Historia 1.1, que corre en local; sí para la demo en línea.
-- Confirmar esta decisión con un comentario en el PR (criterio 4).
+- Confirmar la decisión sobre AD-04 con un comentario en el PR (criterio 4). La de almacenamiento ya quedó confirmada en el chat del proyecto.
