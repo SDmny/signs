@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PC-01 · MediaPipe Holistic</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>PC-01 · MediaPipe Holistic en el navegador</h1>
+      <p>Prueba de concepto: ¿la laptop sostiene 20 cuadros por segundo detectando cuerpo, rostro y manos?</p>
+    </header>
+
+    <main>
+      <section class="stage">
+        <div class="video-wrap">
+          <video id="video" playsinline muted></video>
+          <canvas id="overlay"></canvas>
+          <div id="countdown" hidden></div>
+        </div>
+        <p class="legend">
+          <span class="dot pose"></span> cuerpo
+          <span class="dot face"></span> rostro
+          <span class="dot left"></span> mano izquierda
+          <span class="dot right"></span> mano derecha
+          · La imagen se ve como espejo; los datos se guardan sin voltear.
+        </p>
+      </section>
+
+      <section class="panel">
+        <h2>1 · Cámara y modelo</h2>
+        <div class="row">
+          <label>Modelo
+            <select id="mode">
+              <option value="holistic">Holistic con blendshapes</option>
+              <option value="holistic-sin-blendshapes">Holistic sin blendshapes</option>
+              <option value="separados">Separados: cuerpo + manos, rostro cada 3</option>
+            </select>
+          </label>
+          <label>Delegado
+            <select id="delegate">
+              <option value="GPU">GPU (tarjeta gráfica)</option>
+              <option value="CPU">CPU (procesador)</option>
+            </select>
+          </label>
+          <label>Resolución
+            <select id="resolution">
+              <option value="1280x720">1280 × 720</option>
+              <option value="640x480">640 × 480</option>
+            </select>
+          </label>
+          <label><input type="checkbox" id="draw" checked /> Dibujar puntos</label>
+        </div>
+        <button id="start">Iniciar cámara</button>
+        <p id="status" class="status">Cámara apagada.</p>
+
+        <h2>2 · En vivo</h2>
+        <dl class="live">
+          <dt>fps (media 10 s)</dt><dd id="fps">–</dd>
+          <dt>fps de la cámara</dt><dd id="camfps">–</dd>
+          <dt>latencia por cuadro</dt><dd id="latency">–</dd>
+          <dt>puntos en el cuadro</dt><dd id="points">–</dd>
+          <dt>blendshapes</dt><dd id="shapes">–</dd>
+          <dt>detectado</dt><dd id="detected">–</dd>
+          <dt>modelo y delegado</dt><dd id="active">–</dd>
+          <dt>resolución real</dt><dd id="realres">–</dd>
+        </dl>
+
+        <h2>3 · Medir 60 segundos</h2>
+        <div class="row">
+          <label>Luz
+            <select id="light">
+              <option value="buena">buena</option>
+              <option value="baja">baja</option>
+            </select>
+          </label>
+          <button id="measure" disabled>Medir 60 s</button>
+        </div>
+        <p id="measureStatus" class="status"></p>
+
+        <h2>4 · Grabar una toma</h2>
+        <div class="row">
+          <label>Mano dominante
+            <select id="hand">
+              <option value="right">derecha</option>
+              <option value="left">izquierda</option>
+            </select>
+          </label>
+          <label>Duración
+            <select id="duration">
+              <option value="5">5 s</option>
+              <option value="10">10 s</option>
+              <option value="20">20 s</option>
+            </select>
+          </label>
+          <label>Cómo
+            <select id="source">
+              <option value="video">Grabar video y extraer después</option>
+              <option value="en vivo">Analizar en vivo</option>
+            </select>
+          </label>
+          <button id="record" disabled>Grabar (cuenta de 3 s)</button>
+        </div>
+        <p id="takeStatus" class="status"></p>
+        <a id="download" hidden>Descargar toma</a>
+      </section>
+    </main>
+
+    <section class="report">
+      <h2>5 · Reporte</h2>
+      <label>Marca y modelo de tu laptop <input id="laptop" placeholder="p. ej. Lenovo IdeaPad 3, Ryzen 5 5500U" /></label>
+      <div class="row">
+        <button id="copy">Copiar reporte</button>
+        <button id="clear" class="secondary">Borrar mediciones</button>
+      </div>
+      <pre id="report"></pre>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
