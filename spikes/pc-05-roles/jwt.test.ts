@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkClaims, decodeJwtPayload, extractInviteLink, tokensFromRedirect } from "./jwt.ts";
+import {
+  checkClaims,
+  decodeJwtPayload,
+  extractInviteLink,
+  inviteVerifyUrl,
+  safeMailId,
+  tokensFromRedirect,
+} from "./jwt.ts";
 
 function fakeJwt(payload: object): string {
   const enc = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -47,4 +54,26 @@ test("checkClaims reporta cada diferencia", () => {
     is_demo: false,
   });
   assert.equal(problems.length, 3);
+});
+
+test("inviteVerifyUrl usa nuestro servidor aunque el correo apunte a otro", () => {
+  const mail = "Entra: https://malicioso.example/auth/v1/verify?token=abc-123&type=invite&redirect_to=x";
+  assert.equal(
+    inviteVerifyUrl(mail, "http://127.0.0.1:54321"),
+    "http://127.0.0.1:54321/auth/v1/verify?token=abc-123&type=invite",
+  );
+  assert.throws(
+    () => inviteVerifyUrl("http://h/auth/v1/verify?type=invite", "http://127.0.0.1:54321"),
+    /token válido/,
+  );
+  assert.throws(
+    () => inviteVerifyUrl("http://h/auth/v1/verify?token=a%2Fb", "http://127.0.0.1:54321"),
+    /token válido/,
+  );
+});
+
+test("safeMailId solo acepta id alfanuméricos", () => {
+  assert.equal(safeMailId("Ab12"), "Ab12");
+  assert.throws(() => safeMailId("../admin"), /inesperado/);
+  assert.throws(() => safeMailId(42), /inesperado/);
 });

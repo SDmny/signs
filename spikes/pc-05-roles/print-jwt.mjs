@@ -14,7 +14,7 @@
 //   node print-jwt.mjs
 
 import { randomUUID } from "node:crypto";
-import { checkClaims, decodeJwtPayload, extractInviteLink, tokensFromRedirect } from "./jwt.ts";
+import { checkClaims, decodeJwtPayload, inviteVerifyUrl, safeMailId, tokensFromRedirect } from "./jwt.ts";
 
 const { API_URL, PUBLISHABLE_KEY, SECRET_KEY, MAILPIT_URL } = process.env;
 if (!API_URL || !PUBLISHABLE_KEY || !SECRET_KEY || !MAILPIT_URL) {
@@ -76,9 +76,8 @@ async function acceptInviteFromMailpit(email) {
     const search = await fetch(`${MAILPIT_URL}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`);
     const { messages = [] } = await search.json();
     if (messages.length > 0) {
-      const msg = await (await fetch(`${MAILPIT_URL}/api/v1/message/${messages[0].ID}`)).json();
-      const link = extractInviteLink(msg.Text || msg.HTML);
-      const res = await fetch(link, { redirect: "manual" });
+      const msg = await (await fetch(`${MAILPIT_URL}/api/v1/message/${safeMailId(messages[0].ID)}`)).json();
+      const res = await fetch(inviteVerifyUrl(msg.Text || msg.HTML, API_URL), { redirect: "manual" });
       return { subject: msg.Subject, ...tokensFromRedirect(res.headers.get("location") ?? "") };
     }
     await new Promise((r) => setTimeout(r, 250));

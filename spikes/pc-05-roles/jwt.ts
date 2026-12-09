@@ -34,6 +34,31 @@ export function extractInviteLink(mailText: string): string {
 }
 
 /**
+ * Arma la URL de verificación sobre NUESTRO servidor de Auth, tomando del correo solo el
+ * token. Así ningún dato que llegó por correo decide a qué servidor se conecta el script
+ * (evita SSRF: que un enlace manipulado nos haga pedir otra dirección).
+ */
+export function inviteVerifyUrl(mailText: string, apiUrl: string): string {
+  const fromMail = new URL(extractInviteLink(mailText));
+  const token = fromMail.searchParams.get("token");
+  if (!token || !/^[\w-]+$/.test(token)) {
+    throw new Error("el enlace de invitación no trae un token válido");
+  }
+  const url = new URL("/auth/v1/verify", apiUrl);
+  url.searchParams.set("token", token);
+  url.searchParams.set("type", "invite");
+  return url.toString();
+}
+
+/** Los id de Mailpit son alfanuméricos; cualquier otra cosa se rechaza. */
+export function safeMailId(id: unknown): string {
+  if (typeof id !== "string" || !/^[A-Za-z0-9]+$/.test(id)) {
+    throw new Error("id de correo inesperado");
+  }
+  return id;
+}
+
+/**
  * Al abrir el enlace, Auth redirige al sitio con los tokens en el fragmento (#):
  * https://sitio/#access_token=...&refresh_token=...&type=invite
  */
