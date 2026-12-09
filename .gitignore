@@ -262,3 +262,6 @@ lcov.info
 # Tomas doradas de prueba (sí van en git)
 !spikes/**/golden/*.lsm.json.gz
 !fixtures/golden/*.lsm.json.gz
+
+# PC-01: WebAssembly y modelo de MediaPipe (los prepara `npm run assets`)
+spikes/pc-01-holistic/public/mediapipe/
