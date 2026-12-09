@@ -53,4 +53,5 @@ Las frases de la beta piden nombre, edad, escala de dolor y medicamentos, así q
 - Decision: 2026-12-08 — Prueba agregada tras el criterio de frases de SD (respuestas con letras y números variados).
 - Decision: 2026-12-09 — SD: 27 letras; una letra doble se seña arrastrando la letra a un lado. Se modela como modificador "doble" sobre cualquier letra, entrenado con 8 letras dobles grabadas.
 - Decision: 2026-12-09 — Letras y números son entradas `sign` de un paquete propio "Deletreo y números"; un diálogo declara la respuesta por tipo (`deletreo`, `numero`), así que cualquier pregunta nueva los reutiliza.
+- Decision: 2026-12-09 — Prototipo en `spikes/pc-06-deletreo/`: en lugar de la página de PC-01 y tomas Holistic, una página propia con HandLandmarker que graba ráfagas (10 repeticiones por grabación, 2 rondas = 20 tomas) y guarda solo la mano; se entrena en el navegador. Resultado en `pc-06-resultado.md`.
 - Assumption: En el simulador, una respuesta deletreada se muestra como texto reconocido y no se califica como correcta o incorrecta, porque cada estudiante tiene su propio nombre.
