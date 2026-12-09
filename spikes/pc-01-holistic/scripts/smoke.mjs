@@ -25,21 +25,31 @@ try {
   const page = await (await browser.newContext({ permissions: ["camera"] })).newPage();
   page.on("pageerror", (e) => console.error("Error en la página:", e.message));
   await page.goto(BASE_URL);
-  await page.selectOption("#delegate", "CPU");
-  await page.click("#start");
-  await page.waitForSelector("#status.ok", { timeout: 90_000 });
-  console.log("✓", await page.textContent("#status"));
+  // Dos pasadas: Holistic grabando video y extrayendo después, y modelos separados en vivo.
+  for (const [mode, source] of [
+    ["holistic", "video"],
+    ["separados", "en vivo"],
+  ]) {
+    console.log(`— ${mode}, ${source}`);
+    await page.selectOption("#mode", mode);
+    await page.selectOption("#delegate", "CPU");
+    await page.click("#start");
+    await page.waitForSelector("#status.ok", { timeout: 90_000 });
+    console.log("✓", await page.textContent("#active"));
 
-  await page.selectOption("#duration", "5");
-  await page.click("#record");
-  await page.waitForSelector("#download:not([hidden])", { timeout: 60_000 });
-  console.log("✓ Toma:", await page.textContent("#takeStatus"));
+    await page.selectOption("#duration", "5");
+    await page.selectOption("#source", source);
+    await page.click("#record");
+    await page.waitForSelector("#download:not([hidden])", { timeout: 90_000 });
+    console.log("✓ Toma:", await page.textContent("#takeStatus"));
 
-  const [download] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
-  const take = await readTakeFile(new Uint8Array(await readFile(await download.path())));
-  if (take.frameCount < 2) throw new Error(`La toma tiene ${take.frameCount} cuadros`);
-  console.log(`✓ ${download.suggestedFilename()}: ${take.frameCount} cuadros, se lee con el codec de PC-03`);
-  for (const id of ["fps", "latency", "active", "realres"]) console.log(`  ${id}:`, await page.textContent(`#${id}`));
+    const [download] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
+    const take = await readTakeFile(new Uint8Array(await readFile(await download.path())));
+    if (take.frameCount < 2) throw new Error(`La toma tiene ${take.frameCount} cuadros`);
+    console.log(`✓ ${download.suggestedFilename()}: ${take.frameCount} cuadros, se lee con el codec de PC-03`);
+    await page.evaluate(() => document.querySelector("#download")?.setAttribute("hidden", ""));
+  }
+  console.log(await page.textContent("#report"));
 } finally {
   await browser.close();
   server.kill();

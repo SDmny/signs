@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { browserName, buildReport, meetsTarget, runRow, type Environment, type Run } from "./report.ts";
+import { browserName, buildReport, meetsTarget, runRow, takeRow, type Environment, type Run, type TakeResult } from "./report.ts";
 import type { Summary } from "./stats.ts";
 import { MEDIAPIPE_VERSION } from "./version.ts";
 
@@ -55,7 +55,7 @@ test("meetsTarget usa la media de 20 fps", () => {
 
 test("runRow marca el respaldo a CPU y el resultado", () => {
   const row = runRow(run);
-  assert.match(row, /\| Chrome 143 \| GPU \| buena \| 1280×720 \| 60\.0 \| \*\*25\.0\*\* \| 21\.5 \|/);
+  assert.match(row, /\| Chrome 143 \| Holistic \| GPU \| buena \| 1280×720 \| 60\.0 \| \*\*25\.0\*\* \| 21\.5 \|/);
   assert.match(row, /\| 90 % \| 553 \| 52 \| ✅ \|$/);
   const fallback = runRow({ ...run, activeDelegate: "CPU", summary: { ...summary, fpsMean: 12 } });
   assert.match(fallback, /\| GPU→CPU \|/);
@@ -76,4 +76,28 @@ test("buildReport con y sin mediciones", () => {
 test("la versión de MediaPipe coincide con package.json", () => {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.equal(pkg.dependencies["@mediapipe/tasks-vision"], MEDIAPIPE_VERSION);
+});
+
+const take: TakeResult = {
+  at: "2026-12-09T00:00:00Z",
+  browser: "Chrome 143",
+  mode: "separados",
+  delegate: "CPU",
+  source: "video",
+  seconds: 5,
+  frames: 148,
+  videoFrames: 150,
+  extractS: 18.24,
+  sizeKb: 456.7,
+  maxError: 5e-5,
+};
+
+test("takeRow y la sección de tomas", () => {
+  assert.equal(takeRow(take), "| Chrome 143 | Separados (rostro c/3) | CPU | video | 5.0 | 148 de 150 | **29.6** | 18.2 | 457 | 5.0e-5 |");
+  const live = takeRow({ ...take, source: "en vivo", mode: "holistic-sin-blendshapes", seconds: 0 });
+  assert.match(live, /Holistic sin blendshapes \| CPU \| en vivo \| 0\.0 \| 148 de 150 \| \*\*0\.0\*\* \| – \|/);
+  const report = buildReport(env, [], "", [take]);
+  assert.match(report, /Sin mediciones/);
+  assert.match(report, /### Tomas/);
+  assert.match(buildReport(env, [{ ...run, mode: "separados" }]), /\| Separados \(rostro c\/3\) \| GPU \|/);
 });

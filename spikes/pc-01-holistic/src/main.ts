@@ -2,13 +2,20 @@
  * PC-01 · Página de prueba: cámara → MediaPipe Holistic → dibujo, medición y toma.
  * Código desechable (INV-PC-1); la versión de la app será packages/capture.
  */
+import { DrawingUtils, HolisticLandmarker, type NormalizedLandmark } from "@mediapipe/tasks-vision";
+import { createEngine, type Engine } from "./engines.ts";
+import { extractFromVideo, recordVideo } from "./offline.ts";
 import {
-  DrawingUtils,
-  FilesetResolver,
-  HolisticLandmarker,
-  type HolisticLandmarkerResult,
-} from "@mediapipe/tasks-vision";
-import { buildReport, browserName, type Delegate, type Environment, type Light, type Run } from "./report.ts";
+  buildReport,
+  browserName,
+  MODE_LABEL,
+  type Delegate,
+  type Environment,
+  type Light,
+  type Mode,
+  type Run,
+  type TakeResult,
+} from "./report.ts";
 import { Meter } from "./stats.ts";
 import { detections, saveTake, TakeRecorder, takeMeta, type HolisticLike } from "./take.ts";
 import { MEDIAPIPE_VERSION } from "./version.ts";
@@ -19,6 +26,7 @@ const canvas = $<HTMLCanvasElement>("overlay");
 const ctx = canvas.getContext("2d")!;
 const draw = new DrawingUtils(ctx);
 const ui = {
+  mode: $<HTMLSelectElement>("mode"),
   delegate: $<HTMLSelectElement>("delegate"),
   resolution: $<HTMLSelectElement>("resolution"),
   drawToggle: $<HTMLInputElement>("draw"),
@@ -37,6 +45,7 @@ const ui = {
   measureStatus: $("measureStatus"),
   hand: $<HTMLSelectElement>("hand"),
   duration: $<HTMLSelectElement>("duration"),
+  source: $<HTMLSelectElement>("source"),
   record: $<HTMLButtonElement>("record"),
   takeStatus: $("takeStatus"),
   download: $<HTMLAnchorElement>("download"),
@@ -49,10 +58,11 @@ const ui = {
 
 const COLORS = { pose: "#22c55e", face: "#e5e7eb", left: "#3b82f6", right: "#f97316" };
 const RUNS_KEY = "pc01-runs";
+const TAKES_KEY = "pc01-takes";
 const LAPTOP_KEY = "pc01-laptop";
 
-let landmarker: HolisticLandmarker | null = null;
-let activeDelegate: Delegate = "GPU";
+let engine: Engine | null = null;
+let paused = false; // sin análisis en vivo mientras se graba o se extrae un video
 let stream: MediaStream | null = null;
 let running = false;
 let lastPresented = 0;
@@ -89,16 +99,20 @@ function environment(): Environment {
 
 const env = environment();
 
-function loadRuns(): Run[] {
+function load<T>(key: string): T[] {
   try {
-    return JSON.parse(localStorage.getItem(RUNS_KEY) ?? "[]") as Run[];
+    return JSON.parse(localStorage.getItem(key) ?? "[]") as T[];
   } catch {
     return [];
   }
 }
 
+function append<T>(key: string, item: T) {
+  localStorage.setItem(key, JSON.stringify([...load<T>(key), item]));
+}
+
 function renderReport() {
-  ui.report.textContent = buildReport(env, loadRuns(), ui.laptop.value.trim());
+  ui.report.textContent = buildReport(env, load<Run>(RUNS_KEY), ui.laptop.value.trim(), load<TakeResult>(TAKES_KEY));
 }
 
 ui.laptop.value = localStorage.getItem(LAPTOP_KEY) ?? "";
@@ -114,31 +128,19 @@ ui.copy.addEventListener("click", async () => {
 });
 ui.clear.addEventListener("click", () => {
   localStorage.removeItem(RUNS_KEY);
+  localStorage.removeItem(TAKES_KEY);
   renderReport();
 });
 renderReport();
 
 // ------------------------------------------------------------ modelo
 
-async function createLandmarker(wanted: Delegate): Promise<void> {
-  landmarker?.close();
-  landmarker = null;
-  const fileset = await FilesetResolver.forVisionTasks("/mediapipe/wasm");
-  const options = (delegate: Delegate) => ({
-    baseOptions: { modelAssetPath: "/mediapipe/holistic_landmarker.task", delegate },
-    runningMode: "VIDEO" as const,
-    outputFaceBlendshapes: true,
-  });
-  try {
-    landmarker = await HolisticLandmarker.createFromOptions(fileset, options(wanted));
-    activeDelegate = wanted;
-  } catch (err) {
-    if (wanted === "CPU") throw err;
-    console.warn("GPU no disponible, se usa CPU", err);
-    landmarker = await HolisticLandmarker.createFromOptions(fileset, options("CPU"));
-    activeDelegate = "CPU";
-  }
-  ui.active.textContent = activeDelegate === wanted ? activeDelegate : `${activeDelegate} (la GPU falló)`;
+async function loadEngine(mode: Mode, wanted: Delegate): Promise<void> {
+  engine?.close();
+  engine = null;
+  engine = await createEngine(mode, wanted);
+  const d = engine.delegate;
+  ui.active.textContent = `${MODE_LABEL[mode]} · ${d === wanted ? d : `${d} (la GPU falló)`}`;
 }
 
 // ------------------------------------------------------------ cámara
@@ -163,7 +165,7 @@ ui.start.addEventListener("click", async () => {
   running = false;
   try {
     setStatus(ui.status, "Cargando modelo (la primera vez tarda unos segundos)...");
-    await createLandmarker(ui.delegate.value as Delegate);
+    await loadEngine(ui.mode.value as Mode, ui.delegate.value as Delegate);
     setStatus(ui.status, "Pidiendo permiso para la cámara...");
     await startCamera();
     liveMeter = new Meter();
@@ -194,7 +196,8 @@ function scheduleFrame() {
 let lastVideoTime = -1;
 
 function onFrame(now: number, presentedFrames: number) {
-  if (!running || !landmarker) return;
+  if (!running || !engine) return;
+  if (paused) return scheduleFrame();
   // Sin requestVideoFrameCallback, se salta el cuadro si la cámara no trajo uno nuevo.
   if (!hasRvfc && video.currentTime === lastVideoTime) return scheduleFrame();
   lastVideoTime = video.currentTime;
@@ -202,7 +205,7 @@ function onFrame(now: number, presentedFrames: number) {
   lastPresented = presentedFrames;
 
   const t0 = performance.now();
-  const result = landmarker.detectForVideo(video, now);
+  const result = engine.detect(video, now);
   const latency = performance.now() - t0;
   const det = detections(result);
 
@@ -211,25 +214,28 @@ function onFrame(now: number, presentedFrames: number) {
     measuring.addFrame(now, latency, det, camFrames);
     updateMeasure();
   }
-  if (recorder) updateRecording(result, now);
+  if (recorder) updateRecording(result, now, camFrames);
   if (ui.drawToggle.checked) drawResult(result);
   else ctx.clearRect(0, 0, canvas.width, canvas.height);
   updateLive(det);
   scheduleFrame();
 }
 
-function drawResult(r: HolisticLandmarkerResult) {
+// Todos los motores devuelven landmarks de MediaPipe; HolisticLike solo los describe de forma mínima.
+const lms = (points: HolisticLike["poseLandmarks"][number] | undefined) => points as NormalizedLandmark[] | undefined;
+
+function drawResult(r: HolisticLike) {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  const face = r.faceLandmarks[0];
+  const face = lms(r.faceLandmarks[0]);
   if (face) draw.drawConnectors(face, HolisticLandmarker.FACE_LANDMARKS_CONTOURS, { color: COLORS.face, lineWidth: 1 });
-  const pose = r.poseLandmarks[0];
+  const pose = lms(r.poseLandmarks[0]);
   if (pose) {
     draw.drawConnectors(pose, HolisticLandmarker.POSE_CONNECTIONS, { color: COLORS.pose, lineWidth: 3 });
     draw.drawLandmarks(pose, { color: COLORS.pose, radius: 3 });
   }
   for (const [hand, color] of [
-    [r.leftHandLandmarks[0], COLORS.left],
-    [r.rightHandLandmarks[0], COLORS.right],
+    [lms(r.leftHandLandmarks[0]), COLORS.left],
+    [lms(r.rightHandLandmarks[0]), COLORS.right],
   ] as const) {
     if (!hand) continue;
     draw.drawConnectors(hand, HolisticLandmarker.HAND_CONNECTIONS, { color, lineWidth: 3 });
@@ -286,13 +292,14 @@ function updateMeasure() {
   const run: Run = {
     at: new Date().toISOString(),
     browser: env.browser,
+    mode: engine?.mode ?? "holistic",
     delegate: ui.delegate.value as Delegate,
-    activeDelegate,
+    activeDelegate: engine?.delegate ?? "CPU",
     light: ui.light.value as Light,
     resolution: `${video.videoWidth}×${video.videoHeight}`,
     summary,
   };
-  localStorage.setItem(RUNS_KEY, JSON.stringify([...loadRuns(), run]));
+  append(RUNS_KEY, run);
   renderReport();
   const ok = summary.fpsMean >= 20;
   setStatus(
@@ -316,21 +323,70 @@ ui.record.addEventListener("click", async () => {
     await new Promise((r) => setTimeout(r, 1000));
   }
   ui.countdown.textContent = "●";
+  const seconds = Number(ui.duration.value);
+  if (ui.source.value === "video") {
+    void recordThenExtract(seconds);
+    return;
+  }
   recorder = new TakeRecorder();
-  recordUntil = performance.now() + Number(ui.duration.value) * 1000;
-  setStatus(ui.takeStatus, "Grabando...");
+  liveCameraFrames = 0;
+  recordUntil = performance.now() + seconds * 1000;
+  setStatus(ui.takeStatus, "Grabando y analizando en vivo...");
 });
 
-function updateRecording(r: HolisticLike, now: number) {
+let liveCameraFrames = 0;
+
+function updateRecording(r: HolisticLike, now: number, camFrames: number) {
   if (!recorder) return;
-  if (now < recordUntil && recorder.push(r, now)) return;
+  if (now < recordUntil && recorder.push(r, now)) {
+    liveCameraFrames += camFrames;
+    return;
+  }
   const rec = recorder;
   recorder = null;
   ui.countdown.hidden = true;
-  void finishTake(rec);
+  void finishTake(rec, { source: "en vivo", seconds: Number(ui.duration.value), videoFrames: liveCameraFrames, extractS: 0 });
 }
 
-async function finishTake(rec: TakeRecorder) {
+async function recordThenExtract(seconds: number) {
+  if (!stream || !engine) return;
+  paused = true;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  try {
+    setStatus(ui.takeStatus, "Grabando video (sin analizar todavía)...");
+    const blob = await recordVideo(stream, seconds * 1000);
+    ui.countdown.hidden = true;
+    setStatus(ui.takeStatus, "Extrayendo landmarks del video...");
+    const ex = await extractFromVideo(blob, engine, (s) =>
+      setStatus(ui.takeStatus, `Extrayendo landmarks del video... ${s.toFixed(1)} de ${seconds} s`),
+    );
+    await finishTake(ex.recorder, {
+      source: "video",
+      seconds,
+      videoFrames: ex.videoFrames,
+      extractS: ex.extractMs / 1000,
+      dropped: ex.dropped,
+    });
+  } catch (err) {
+    setStatus(ui.takeStatus, `Error: ${(err as Error).message}`, "bad");
+    console.error(err);
+    ui.record.disabled = false;
+    ui.measure.disabled = false;
+  } finally {
+    ui.countdown.hidden = true;
+    paused = false;
+  }
+}
+
+interface TakeInfo {
+  source: TakeResult["source"];
+  seconds: number;
+  videoFrames: number;
+  extractS: number;
+  dropped?: number;
+}
+
+async function finishTake(rec: TakeRecorder, info: TakeInfo) {
   setStatus(ui.takeStatus, "Codificando...");
   try {
     const raw = rec.toRawTake();
@@ -346,11 +402,26 @@ async function finishTake(rec: TakeRecorder) {
     ui.download.download = `${sampleId}.lsm.json.gz`;
     ui.download.textContent = `Descargar ${sampleId}.lsm.json.gz`;
     ui.download.hidden = false;
+    append<TakeResult>(TAKES_KEY, {
+      at: capturedAt,
+      browser: env.browser,
+      mode: engine?.mode ?? "holistic",
+      delegate: engine?.delegate ?? "CPU",
+      source: info.source,
+      seconds: info.seconds,
+      frames: raw.frameCount,
+      videoFrames: info.videoFrames,
+      extractS: info.extractS,
+      sizeKb: saved.sizeKb,
+      maxError: saved.maxCoordError,
+    });
+    renderReport();
     const q = meta.quality;
+    const extra = info.source === "video" ? ` · extracción ${info.extractS.toFixed(1)} s (${info.dropped ?? 0} cuadros saltados)` : "";
     setStatus(
       ui.takeStatus,
-      `${raw.frameCount} cuadros (${fps.toFixed(1)} fps) · ${saved.sizeKb.toFixed(0)} KB · error máx. ${saved.maxCoordError.toExponential(1)} · ` +
-        `codificada en ${saved.encodeMs.toFixed(0)} ms · rostro ${pct(q.face_detected_ratio)}, mano izq ${pct(q.left_hand_detected_ratio)}, mano der ${pct(q.right_hand_detected_ratio)}`,
+      `${raw.frameCount} cuadros (${fps.toFixed(1)} fps de landmarks)${extra} · ${saved.sizeKb.toFixed(0)} KB · error máx. ${saved.maxCoordError.toExponential(1)} · ` +
+        `rostro ${pct(q.face_detected_ratio)}, mano izq ${pct(q.left_hand_detected_ratio)}, mano der ${pct(q.right_hand_detected_ratio)}`,
       saved.maxCoordError < 1e-4 ? "ok" : "bad",
     );
   } catch (err) {

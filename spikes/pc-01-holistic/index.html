@@ -31,6 +31,13 @@
       <section class="panel">
         <h2>1 · Cámara y modelo</h2>
         <div class="row">
+          <label>Modelo
+            <select id="mode">
+              <option value="holistic">Holistic con blendshapes</option>
+              <option value="holistic-sin-blendshapes">Holistic sin blendshapes</option>
+              <option value="separados">Separados: cuerpo + manos, rostro cada 3</option>
+            </select>
+          </label>
           <label>Delegado
             <select id="delegate">
               <option value="GPU">GPU (tarjeta gráfica)</option>
@@ -56,7 +63,7 @@
           <dt>puntos en el cuadro</dt><dd id="points">–</dd>
           <dt>blendshapes</dt><dd id="shapes">–</dd>
           <dt>detectado</dt><dd id="detected">–</dd>
-          <dt>delegado activo</dt><dd id="active">–</dd>
+          <dt>modelo y delegado</dt><dd id="active">–</dd>
           <dt>resolución real</dt><dd id="realres">–</dd>
         </dl>
 
@@ -85,6 +92,12 @@
               <option value="5">5 s</option>
               <option value="10">10 s</option>
               <option value="20">20 s</option>
+            </select>
+          </label>
+          <label>Cómo
+            <select id="source">
+              <option value="video">Grabar video y extraer después</option>
+              <option value="en vivo">Analizar en vivo</option>
             </select>
           </label>
           <button id="record" disabled>Grabar (cuenta de 3 s)</button>

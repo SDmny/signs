@@ -6,6 +6,13 @@ import type { Summary } from "./stats.ts";
 
 export type Delegate = "GPU" | "CPU";
 export type Light = "buena" | "baja";
+export type Mode = "holistic" | "holistic-sin-blendshapes" | "separados";
+
+export const MODE_LABEL: Record<Mode, string> = {
+  holistic: "Holistic",
+  "holistic-sin-blendshapes": "Holistic sin blendshapes",
+  separados: "Separados (rostro c/3)",
+};
 
 export interface Environment {
   browser: string; // "Chrome 143", "Edge 143"
@@ -19,11 +26,27 @@ export interface Environment {
 export interface Run {
   at: string; // ISO
   browser: string;
+  mode?: Mode; // las mediciones anteriores a los modos eran Holistic
   delegate: Delegate; // el que se pidió
   activeDelegate: Delegate; // el que de verdad corrió (si GPU falla, CPU)
   light: Light;
   resolution: string; // "1280×720"
   summary: Summary;
+}
+
+/** Una toma grabada: en vivo o extrayendo los landmarks del video después. */
+export interface TakeResult {
+  at: string;
+  browser: string;
+  mode: Mode;
+  delegate: Delegate;
+  source: "en vivo" | "video";
+  seconds: number; // duración de la toma
+  frames: number; // cuadros con landmarks
+  videoFrames: number; // cuadros que tenía el video (en vivo: los que dio la cámara)
+  extractS: number; // segundos de extracción después de grabar (0 en vivo)
+  sizeKb: number;
+  maxError: number;
 }
 
 /** Nombre y versión del navegador a partir de userAgent (Edge se anuncia como Chrome + "Edg/"). */
@@ -54,14 +77,22 @@ export function runRow(r: Run): string {
   const s = r.summary;
   const delegate = r.activeDelegate === r.delegate ? r.delegate : `${r.delegate}→${r.activeDelegate}`;
   return (
-    `| ${r.browser} | ${delegate} | ${r.light} | ${r.resolution} | ${f1(s.durationS)} | ` +
+    `| ${r.browser} | ${MODE_LABEL[r.mode ?? "holistic"]} | ${delegate} | ${r.light} | ${r.resolution} | ${f1(s.durationS)} | ` +
     `**${f1(s.fpsMean)}** | ${f1(s.fpsP5)} | ${f1(s.cameraFps)} | ${f1(s.latencyMeanMs)} | ${f1(s.latencyP95Ms)} | ` +
     `${pct(s.poseRatio)} | ${pct(s.faceRatio)} | ${pct(s.leftHandRatio)} | ${pct(s.rightHandRatio)} | ` +
     `${s.maxPoints} | ${s.maxBlendshapes} | ${meetsTarget(s) ? "✅" : "❌"} |`
   );
 }
 
-export function buildReport(env: Environment, runs: readonly Run[], laptop = ""): string {
+export function takeRow(t: TakeResult): string {
+  const fps = t.seconds > 0 ? t.frames / t.seconds : 0;
+  return (
+    `| ${t.browser} | ${MODE_LABEL[t.mode]} | ${t.delegate} | ${t.source} | ${f1(t.seconds)} | ${t.frames} de ${t.videoFrames} | ` +
+    `**${f1(fps)}** | ${t.source === "video" ? f1(t.extractS) : "–"} | ${Math.round(t.sizeKb)} | ${t.maxError.toExponential(1)} |`
+  );
+}
+
+export function buildReport(env: Environment, runs: readonly Run[], laptop = "", takes: readonly TakeResult[] = []): string {
   const lines = [
     "## PC-01 · Reporte de medición",
     "",
@@ -75,12 +106,22 @@ export function buildReport(env: Environment, runs: readonly Run[], laptop = "")
   ];
   if (runs.length === 0) {
     lines.push("_Sin mediciones todavía._");
-    return lines.join("\n");
+  } else {
+    lines.push(
+      "| Navegador | Modo | Delegado | Luz | Resolución | s | fps media | fps p5 | fps cámara | latencia ms | latencia p95 | pose | rostro | mano izq | mano der | puntos máx | blendshapes | ≥ 20 fps |",
+      "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+      ...runs.map(runRow),
+    );
   }
-  lines.push(
-    "| Navegador | Delegado | Luz | Resolución | s | fps media | fps p5 | fps cámara | latencia ms | latencia p95 | pose | rostro | mano izq | mano der | puntos máx | blendshapes | ≥ 20 fps |",
-    "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
-    ...runs.map(runRow),
-  );
+  if (takes.length > 0) {
+    lines.push(
+      "",
+      "### Tomas",
+      "",
+      "| Navegador | Modo | Delegado | Origen | s | cuadros | fps de landmarks | extracción s | KB | error máx. |",
+      "|---|---|---|---|---|---|---|---|---|---|",
+      ...takes.map(takeRow),
+    );
+  }
   return lines.join("\n");
 }

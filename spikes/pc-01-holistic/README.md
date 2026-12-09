@@ -5,11 +5,18 @@ Prueba de concepto **desechable** (la versión de la app será `packages/capture
 La página:
 
 1. Abre la cámara a 1280 × 720 (o 640 × 480) y 30 fps.
-2. Corre `HolisticLandmarker` de `@mediapipe/tasks-vision` **1.3.0** en cada cuadro, con GPU (si falla, cae a CPU y lo avisa).
+2. Corre en cada cuadro uno de tres **modelos** de `@mediapipe/tasks-vision` **1.3.0**, con GPU (si falla, cae a CPU y lo avisa):
+   - **Holistic con blendshapes** (AD-02 tal cual).
+   - **Holistic sin blendshapes**.
+   - **Separados**: PoseLandmarker lite + HandLandmarker en cada cuadro y FaceLandmarker solo cada 3 cuadros.
 3. Dibuja cuerpo (verde), rostro (blanco), mano izquierda (azul) y mano derecha (naranja).
 4. Muestra en vivo fps, latencia, puntos por cuadro (553 con todo a la vista) y _blendshapes_ (52).
 5. **Medir 60 s:** guarda la media de fps y el percentil 5 en un reporte en Markdown.
-6. **Grabar toma:** guarda 5, 10 o 20 s en `.lsm.json.gz` con el codec de PC-03, la vuelve a leer y muestra tamaño y error.
+6. **Grabar toma**, de dos formas:
+   - **Grabar video y extraer después:** graba la cámara como video sin analizar, luego lo reproduce en cámara lenta y saca los landmarks de cada cuadro. El video solo vive en memoria y se descarta.
+   - **Analizar en vivo:** guarda los landmarks mientras graba (salen a los fps que alcance el equipo).
+
+   La toma se guarda en `.lsm.json.gz` con el codec de PC-03, se vuelve a leer y se anota en el reporte.
 
 ## Cómo correrla en tu laptop (Windows, paso a paso)
 
@@ -81,6 +88,16 @@ En la página:
 
 Mientras mides, deja cerrados otros programas pesados (juegos, videollamadas) y la laptop **conectada a la corriente**: en batería Windows baja la velocidad del procesador y la GPU.
 
+### 4 bis. Segunda ronda (después de la primera medición)
+
+La primera ronda dio 8 fps con Holistic, así que medimos las alternativas. En **Chrome**, conectada a la corriente, con buena luz y resolución 1280 × 720:
+
+1. **Modelo: Holistic sin blendshapes**, GPU → Iniciar → **Medir 60 s**.
+2. **Modelo: Separados**, GPU → Reiniciar → **Medir 60 s**. Levanta solo la mano derecha: debe verse naranja.
+3. **Separados** con CPU → **Medir 60 s**.
+4. **Modelo: Holistic con blendshapes**, GPU, **Cómo: Grabar video y extraer después**, 5 s → Grabar. Espera a que termine la extracción (unos 30 s) y descarga la toma.
+5. Lo mismo con **10 s**.
+
 ### 5. Qué reportar
 
 - En cada navegador: **Copiar reporte** y pega el texto en el hilo del proyecto (son dos bloques, uno de Chrome y uno de Edge).
@@ -103,6 +120,9 @@ node --test 'src/*.test.ts'   # pruebas de unidad (desde esta carpeta)
 | `index.html`, `src/style.css` | La página |
 | `src/main.ts` | Cámara, bucle por cuadro, dibujo, botones (pegamento con el DOM) |
 | `src/stats.ts` | Medidor: fps por segundo, media, percentil 5, latencia, detecciones |
+| `src/engines.ts` | Los tres modelos (Holistic, sin blendshapes, separados) detrás de una misma interfaz |
+| `src/combine.ts` | Junta pose, manos y rostro del modo separado en la forma de Holistic; asigna manos por cercanía a las muñecas |
+| `src/offline.ts` | Graba video con MediaRecorder y extrae los landmarks después en cámara lenta |
 | `src/take.ts` | Copia los resultados a arreglos preasignados y arma la toma con el codec de PC-03 |
 | `src/report.ts` | Reporte en Markdown |
 | `scripts/fetch-assets.mjs` | Copia el WebAssembly de MediaPipe y descarga el modelo (con sha256) a `public/mediapipe/` |
