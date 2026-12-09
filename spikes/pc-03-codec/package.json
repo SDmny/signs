@@ -1,0 +1,13 @@
+{
+  "name": "pc-03-codec",
+  "private": true,
+  "type": "module",
+  "description": "PC-03: prueba de concepto del archivo de toma .lsm.json.gz (código desechable)",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "measure": "node measure.mjs",
+    "golden": "node measure.mjs --golden",
+    "test": "node --test",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-exclude=**/*.test.ts --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info"
+  }
+}

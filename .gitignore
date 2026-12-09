@@ -255,3 +255,10 @@ models/checkpoints/
 .DS_Store
 Thumbs.db
 .idea/
+# Reportes de cobertura de la CI
+lcov.info
+.scannerwork/
+
+# Tomas doradas de prueba (sí van en git)
+!spikes/**/golden/*.lsm.json.gz
+!fixtures/golden/*.lsm.json.gz
