@@ -25,15 +25,16 @@ Las frases de la beta piden nombre, edad, escala de dolor y medicamentos, así q
 2. Entrenar un clasificador pequeño solo con la mano dominante en marco local (63 valores por cuadro) sobre ventanas cortas.
 3. Segmentar en vivo por pausa: una letra se acepta cuando la mano se sostiene 0.3 s; las letras con movimiento usan una ventana de 0.6 s.
 4. Mostrar el texto reconocido en pantalla mientras el autor deletrea.
-5. Convertir una secuencia de números a su valor con las dos formas que usa SD: decena más unidad (TREINTA UNO) y dígitos seguidos (TRES UNO); ambas dan 31.
-6. Medir exactitud por letra y por palabra completa, y latencia por letra.
-7. Tiempo máximo: 3 días, de los que 1 es grabación.
+5. Detectar el modificador "doble": desplazamiento lateral de la muñeca mientras se sostiene la forma de la letra; probarlo con las 8 letras dobles grabadas (LL, RR, CC, EE, OO, NN, SS, ZZ) y con una letra doble no grabada.
+6. Convertir una secuencia de números a su valor con las dos formas que usa SD: decena más unidad (TREINTA UNO) y dígitos seguidos (TRES UNO); ambas dan 31.
+7. Medir exactitud por letra y por palabra completa, y latencia por letra.
+8. Tiempo máximo: 3 días, de los que 1 es grabación.
 
 ## Acceptance Criteria
 
 1. **Reconocimiento:** El autor deletrea su nombre y seña una edad de dos cifras en sus dos formas; la página muestra el texto y el número correctos en 8 de 10 intentos.
    Verify: tabla en `pc-06-resultado.md`, sección "Mediciones", con exactitud por letra.
-2. **Letras con movimiento:** La nota dice qué letras se confunden y si las de movimiento necesitan otro modelo.
+2. **Letras con movimiento y dobles:** La nota dice qué letras se confunden, si las de movimiento necesitan otro modelo, y si el detector de "doble" acierta con una letra doble que no se grabó (por ejemplo MM).
    Verify: matriz de confusión en la nota.
 3. **Decisión:** Cómo entra el deletreo a la arquitectura: un tercer modelo, o letras dentro del modelo de señas sueltas, y qué segmentación usa.
    Verify: sección "Decisión" de `docs/initiative-beta-lsm/tickets/epic-pruebas-de-concepto/pc-06-resultado.md`.
@@ -50,5 +51,6 @@ Las frases de la beta piden nombre, edad, escala de dolor y medicamentos, así q
 ## Notes
 
 - Decision: 2026-12-08 — Prueba agregada tras el criterio de frases de SD (respuestas con letras y números variados).
+- Decision: 2026-12-09 — SD: 27 letras; una letra doble se seña arrastrando la letra a un lado. Se modela como modificador "doble" sobre cualquier letra, entrenado con 8 letras dobles grabadas.
 - Decision: 2026-12-09 — Letras y números son entradas `sign` de un paquete propio "Deletreo y números"; un diálogo declara la respuesta por tipo (`deletreo`, `numero`), así que cualquier pregunta nueva los reutiliza.
 - Assumption: En el simulador, una respuesta deletreada se muestra como texto reconocido y no se califica como correcta o incorrecta, porque cada estudiante tiene su propio nombre.

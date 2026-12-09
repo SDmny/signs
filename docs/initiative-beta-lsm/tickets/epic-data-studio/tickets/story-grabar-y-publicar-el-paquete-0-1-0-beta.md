@@ -26,7 +26,7 @@ El autor graba los datos de la beta y publica el paquete que entrena el modelo d
 - **Catálogo beta:** WHEN empieza la grabación, el catálogo shall tener las 10 frases, el vocabulario, el alfabeto manual y los dígitos de [frases-beta.md](../../../frases-beta.md), con sus videos maestros.
 - **E01-REQ-29 (OKR-1) — Paquete beta:** WHEN se publica `0.1.0-beta`, el manifiesto shall contener al menos 30 tomas `validado_autor` por cada una de las 10 frases.
 - **Señas sueltas:** WHEN se publica `0.1.0-beta`, el manifiesto shall contener al menos 30 tomas por cada seña suelta del vocabulario.
-- **Deletreo y números:** WHEN se publica el paquete "Deletreo y números", el manifiesto shall contener al menos 20 tomas por letra y por número.
+- **Deletreo y números:** WHEN se publica el paquete "Deletreo y números", el manifiesto shall contener al menos 20 tomas por cada una de las 27 letras, las 8 letras dobles y los 28 números.
 - **Otra cosa:** WHEN se publica `0.1.0-beta`, el paquete shall incluir tomas de movimientos sin significado para la clase "otra cosa".
 - **Variación:** WHILE el autor graba, las sesiones shall variar ropa, luz, distancia y velocidad, y cada toma shall registrar su sesión.
 
@@ -53,8 +53,8 @@ Verify: El manifiesto de `0.1.0-beta` lista al menos 30 tomas `validado_autor` p
 
 ## Notes
 
-- Decision: 2026-12-08 — Criterio de las frases fijado por SD; lista propuesta en frases-beta.md, pendiente de confirmar (H-02).
-- Decision: 2026-12-09 — SD: 20 tomas por letra y por número. Total estimado: unas 2,570 tomas, unas 11 horas de grabación (H-20).
+- Decision: 2026-12-09 — SD confirmó las 10 frases de frases-beta.md (H-02).
+- Decision: 2026-12-09 — SD: 20 tomas por letra y por número. Total: 2,730 tomas, unas 11 horas y media de grabación (H-20).
 - Decision: 2026-12-09 — Letras y números van en un paquete propio "Deletreo y números", reutilizable por cualquier frase o diálogo.
 - Assumption: Las tomas de "otra cosa" no necesitan 30 por clase; se fijan en la Historia 2.1.
 - Assumption: El campo de sesión de grabación se agrega al esquema en la Historia 1.1 para poder partir la evaluación por sesión (Historia 2.1).

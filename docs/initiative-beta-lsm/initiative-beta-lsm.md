@@ -90,6 +90,7 @@ Tomados de "Criterios de éxito" del PRD. Línea base: 0, no hay código todaví
 - Decision: 2026-12-08 — Se agrega PC-05 (roles con Supabase) a las cuatro pruebas de la arquitectura, porque el plan comunicado al autor la incluía y la Historia 1.1 ya crea tablas con políticas por fila.
 - Decision: 2026-12-08 — SD aprueba los estados de toma de H-03 y la regla de arbitraje de H-07; se ajustarán si hace falta.
 - Decision: 2026-12-08 — SD fija el criterio de las 10 frases: preguntas del día a día y de cita médica con respuestas de sentimientos, síntomas y datos personales que usen letras y números variados. Propuesta en [frases-beta.md](frases-beta.md), pendiente de confirmar.
+- Decision: 2026-12-09 — SD confirma las 10 frases y el alfabeto de 27 letras; las letras dobles se señan arrastrando la letra y se modelan como modificador "doble".
 - Decision: 2026-12-09 — SD: sin preguntas de datos sensibles (domicilio, teléfono); 20 tomas por letra y número; letras y números son un paquete reutilizable "Deletreo y números"; los números de dos cifras se aceptan como decena más unidad o dígitos seguidos.
 - Decision: 2026-12-08 — Se agrega PC-06 (deletreo y números) porque las respuestas abiertas necesitan reconocer el alfabeto manual y los números (H-19).
 - Open question: ¿Cuál es el guion del escenario de urgencias de 3 a 4 turnos (Historia 2.4)? Dueño: SD.

@@ -1,14 +1,14 @@
 ---
-title: "Frases y vocabulario de la beta (propuesta)"
-status: draft
+title: "Frases y vocabulario de la beta"
+status: final
 date: 2026-12-09
 ---
 
-# Frases y vocabulario de la beta (propuesta)
+# Frases y vocabulario de la beta
 
 Diez preguntas que el personal hace en el día a día o en una cita médica. Criterio de SD: preguntas comunes con respuestas de sentimientos (día a día), síntomas (médico) y datos que obligan a responder con letras y números variados. Es material de prueba, no un paquete validado.
 
-Decisión de SD (2026-12-09): no se piden datos sensibles como domicilio o teléfono, aunque no se guarden, para que nadie piense que el proyecto recoge su información.
+SD confirmó las 10 frases el 2026-12-09. También decidió que no se piden datos sensibles como domicilio o teléfono, aunque no se guarden, para que nadie piense que el proyecto recoge su información.
 
 Las glosas son una propuesta de orden (pregunta al final, como en el ejemplo `TÚ DOLOR DÓNDE` de la Fase 1). SD las corrige según como las seña.
 
@@ -41,6 +41,13 @@ Cómo se señan los números (SD, 2026-12-09):
 
 El reconocedor convierte cualquiera de las dos formas al mismo número.
 
+Cómo se deletrea (SD, 2026-12-09):
+
+- El alfabeto tiene 27 letras.
+- Una letra doble (LL, RR, CC, EE, OO, NN, ZZ como en "pizza", "leer", "acción") se seña con la configuración de la letra arrastrada hacia un lado.
+
+El arrastre se modela como un **modificador "doble"**, no como 27 letras nuevas: el reconocedor identifica la letra por la forma de la mano y detecta aparte el desplazamiento lateral de la muñeca mientras la forma se sostiene. Así funciona con cualquier letra, aunque no se haya grabado doble. Para entrenar y calibrar el detector se graban dobles de las 8 letras que más se duplican en español y en nombres: L, R, C, E, O, N, S y Z.
+
 ## Vocabulario y tomas
 
 | Grupo | Entradas | Cuántas | Tomas por entrada | Tomas |
@@ -52,12 +59,13 @@ El reconocedor convierte cualquiera de las dos formas al mismo número.
 | Respuestas | SÍ, NO, NO-SABER, NADA | 4 | 30 | 120 |
 | Tiempo | HORA, DÍA, SEMANA, MES, AÑO, AYER, HOY | 7 | 30 | 210 |
 | Comida | DESAYUNO, COMIDA, CENA, AGUA, PAN, FRUTA | 6 | 30 | 180 |
-| Alfabeto manual | Letras de la LSM, incluidas las de movimiento (J, K, Ñ, Q, X, Z) | ~27 | 20 | ~540 |
+| Alfabeto manual | Las 27 letras de la LSM, incluidas las de movimiento (J, K, Ñ, Q, X, Z) | 27 | 20 | 540 |
+| Letras dobles | LL, RR, CC, EE, OO, NN, SS, ZZ (letra arrastrada a un lado) | 8 | 20 | 160 |
 | Números | 0 a 19 y decenas 20 a 90 | 28 | 20 | 560 |
 | Otra cosa | Movimientos sin significado | 1 | 60 | 60 |
-| **Total** | | **~103** | | **~2,570** |
+| **Total** | | **111** | | **2,730** |
 
-**¿Es factible?** Sí. Una toma dura unos 5 s, y con la cuenta regresiva y la revisión son unos 15 s. 2,570 tomas son unas 11 horas de grabación, o 11 sesiones de una hora repartidas en varias semanas, cambiando ropa, luz y distancia entre sesiones, que es justo lo que pide el PRD. El código se puede construir en paralelo: la grabación empieza en cuanto la Historia 1.4 graba tomas y la 1.6 publica paquetes. Si hace falta recortar, bajar el vocabulario a 20 tomas ahorra unas 370.
+**¿Es factible?** Sí. Una toma dura unos 5 s, y con la cuenta regresiva y la revisión son unos 15 s. 2,730 tomas son unas 11 horas y media de grabación, o 12 sesiones de una hora repartidas en varias semanas, cambiando ropa, luz y distancia entre sesiones, que es justo lo que pide el PRD. El código se puede construir en paralelo: la grabación empieza en cuanto la Historia 1.4 graba tomas y la 1.6 publica paquetes. Si hace falta recortar, bajar el vocabulario a 20 tomas ahorra unas 370.
 
 ## Escenario del simulador (Historia 2.4)
 
@@ -69,5 +77,5 @@ Primer contacto en urgencias de 4 turnos: frases 1, 2, 4 y 9. El estudiante dele
 
 ## Pendiente de SD
 
-- Confirmar las frases 9 y 10 y las glosas.
-- Confirmar cuántas letras tiene el alfabeto que usas (27 o más, si incluye LL y RR).
+- Corregir las glosas si tu orden de señas es otro; no bloquea nada hasta grabar los videos maestros.
+- Si recuerdas otras letras que se dupliquen seguido, se agregan a "Letras dobles" con 20 tomas cada una.
