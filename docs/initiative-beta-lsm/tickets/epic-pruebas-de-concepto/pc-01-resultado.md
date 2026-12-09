@@ -33,12 +33,33 @@ Laptop de SD: Windows, 8 hilos, 8 GB, GPU Intel UHD integrada (0x9B41, Direct3D1
 - La luz baja no cambia los fps; baja un poco la detección de manos.
 - Toma en vivo de SD: 29 cuadros en 5 s (5.7 fps), 94 KB, error 5 × 10⁻⁵, rostro y manos al 100 %. A 30 fps pesaría unos 490 KB, en línea con PC-03.
 
-### Ronda 2 · alternativas (pendiente)
+### Ronda 2 · alternativas (2026-12-09)
 
-Se agregaron a la página: Holistic sin blendshapes, modelos separados (pose lite + manos, rostro cada 3 cuadros) y "grabar video y extraer después". En el contenedor (CPU de servidor, sin GPU) la extracción posterior de una toma de 5 s dio **148 de 149 cuadros (29.6 fps de landmarks) en 35.6 s**.
+Misma laptop, Chrome 158, buena luz. La cámara quedó en 640 × 480 y entrega 21–24 fps.
 
-## Decisión (propuesta, falta confirmar con la ronda 2)
+| Modo | Delegado | fps media | fps p5 | latencia ms | latencia p95 | rostro | mano izq | mano der | blendshapes |
+|---|---|---|---|---|---|---|---|---|---|
+| Holistic sin blendshapes | GPU | 8.0 | 6.0 | 119.6 | 152.5 | 100 % | 99 % | 99 % | 0 |
+| Separados (rostro cada 3) | GPU | **9.6** | 8.0 | 97.7 | 124.3 | 100 % | 98 % | 100 % | 52 |
+| Separados (rostro cada 3) | CPU | 7.5 | 6.0 | 125.1 | 171.0 | 100 % | 100 % | 100 % | 52 |
 
-- **AD-02 no se sostiene como captura en vivo** en la laptop de la demo.
-- **Studio (Épica 1):** grabar video a 30 fps y extraer los landmarks después con Holistic (misma versión fijada). La vista previa en vivo a ~8 fps basta para encuadre y verificación previa. El video no sale del navegador y se descarta tras extraer.
-- **Simulador (Épica 2):** necesita reconocimiento en vivo; se decide con la ronda 2 entre Holistic sin blendshapes y modelos separados, con meta de 15 fps o más y midiendo la diferencia contra los landmarks de entrenamiento.
+- Quitar los _blendshapes_ no acelera Holistic: el costo está en los cuatro modelos encadenados.
+- Los modelos separados ganan 20 % (9.6 fps) y asignan bien las manos: en la toma de SD la mano izquierda queda junto a la muñeca izquierda de la pose en todos los cuadros.
+- **Ningún modo llega a 20 fps en vivo** en esta laptop.
+
+Tomas grabando video y extrayendo después:
+
+| Modo | Delegado | s | cuadros | fps de landmarks | extracción s |
+|---|---|---|---|---|---|
+| Separados | CPU | 5 | 98 de 99 | **19.6** (todo lo que dio la cámara) | 30.3 |
+| Separados | CPU | 10 | 83 de 228 | 8.3 | 171.3 |
+
+- La toma de 5 s conservó todos los cuadros de la cámara: 98 cuadros, 148 KB (a 30 fps serían unos 450 KB, en línea con PC-03), error 5 × 10⁻⁵, rostro y manos al 100 %.
+- La de 10 s perdió cuadros: el video se reproducía en cámara lenta y, si el equipo se atrasaba (o la pestaña pasaba a segundo plano), Chrome saltaba cuadros. **Corregido:** ahora el video se pausa en cada cuadro mientras MediaPipe lo procesa y luego se reanuda. En el contenedor, tomas de 10 s con Holistic y con Separados conservaron 299 de 299 y 300 de 300 cuadros (unos 63 s de extracción).
+
+## Decisión (propuesta, pendiente de SD)
+
+- **AD-02 no se sostiene como captura en vivo** en la laptop de la demo (máximo 9.6 fps).
+- **Studio (Épica 1):** grabar video y extraer los landmarks después con **Holistic con blendshapes**, `@mediapipe/tasks-vision` 1.3.0. Se conservan todos los cuadros que da la cámara (20–30 fps). Una toma de 5 s tarda unos 30 s en procesarse, y se puede extraer mientras se graba la siguiente. La vista previa en vivo a unos 8 fps alcanza para encuadrar. El video no sale del navegador y se descarta tras extraer.
+- **Simulador y tarjetas (Épica 2 y 3):** reconocimiento en vivo con **modelos separados y GPU (~10 fps)**. El modelo de reconocimiento se entrena con las tomas reducidas a 10 fps para que vea lo mismo que en vivo. PC-02 (detección en un Web Worker) y PC-04 lo vuelven a medir.
+- Las tomas guardan en `capture.extractor.name` qué motor las produjo (`mediapipe-holistic-tasks-vision` o `mediapipe-separados-tasks-vision`).

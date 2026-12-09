@@ -2,9 +2,11 @@
  * PC-01 · Grabar video y extraer los landmarks después.
  *
  * Mientras se graba no se analiza nada: la cámara se guarda como video WebM
- * a su velocidad completa. Al terminar, el video se reproduce en cámara lenta
- * y MediaPipe procesa cada cuadro sin prisa. El video vive solo en memoria y
- * se descarta al terminar (no se guarda ni se sube).
+ * a su velocidad completa. Al terminar, el video se reproduce cuadro por cuadro:
+ * en cuanto aparece un cuadro se pausa, MediaPipe lo procesa sin prisa y se
+ * reanuda. Así no se pierden cuadros aunque el equipo sea lento o la pestaña
+ * pase a segundo plano (solo tarda más). El video vive solo en memoria y se
+ * descarta al terminar (no se guarda ni se sube).
  */
 import type { Engine } from "./engines.ts";
 import { TakeRecorder } from "./take.ts";
@@ -33,8 +35,8 @@ export interface Extraction {
   extractMs: number;
 }
 
-/** Velocidad inicial de reproducción: 30 fps × 0.2 = 6 cuadros por segundo a analizar. */
-export const START_RATE = 0.2;
+/** Velocidad de reproducción entre pausas; lenta para que no se cuelen dos cuadros antes de pausar. */
+export const START_RATE = 0.5;
 export const MIN_RATE = 0.0625; // lo más lento que permite Chrome
 
 export function slowerRate(rate: number): number {
@@ -69,12 +71,15 @@ export async function extractFromVideo(
           video.playbackRate = slowerRate(video.playbackRate);
         }
         lastPresented = meta.presentedFrames;
+        video.pause();
         const ms = meta.mediaTime * 1000;
         // Marcas de tiempo reales del video, desplazadas para que sigan creciendo tras el modo en vivo.
         recorder.push(engine.detect(video, t0 + ms), ms);
         processed++;
         onProgress(meta.mediaTime);
-        if (!video.ended) video.requestVideoFrameCallback(onFrame);
+        if (video.ended) return resolve();
+        video.requestVideoFrameCallback(onFrame);
+        video.play().catch(reject);
       };
       video.onended = () => resolve();
       video.onerror = () => reject(new Error("Error al reproducir el video grabado"));

@@ -98,5 +98,8 @@ test("takeMeta con toma vacía no divide entre cero", () => {
   const raw = new TakeRecorder().toRawTake();
   const meta = takeMeta(raw, { sampleId: "x", capturedAt: "t", fps: 0, dominantHand: "left" });
   assert.equal(meta.quality.face_detected_ratio, 0);
+  assert.equal(meta.extractor.name, "mediapipe-holistic-tasks-vision");
+  const sep = takeMeta(raw, { sampleId: "x", capturedAt: "t", fps: 0, dominantHand: "left", extractor: "mediapipe-separados-tasks-vision" });
+  assert.equal(sep.extractor.name, "mediapipe-separados-tasks-vision");
   assert.equal(meta.quality.mean_pose_visibility, 0);
 });

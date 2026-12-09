@@ -176,7 +176,7 @@ function ratio(flags: boolean[]): number {
 /** Metadatos de una toma de prueba de la beta (autor único, región MX-BETA). */
 export function takeMeta(
   raw: RawTake,
-  opts: { sampleId: string; capturedAt: string; fps: number; dominantHand: "left" | "right" },
+  opts: { sampleId: string; capturedAt: string; fps: number; dominantHand: "left" | "right"; extractor?: string },
 ): TakeMeta {
   const vis = raw.poseVisibility;
   return {
@@ -191,7 +191,7 @@ export function takeMeta(
       consent_id: "beta-autor",
     },
     captured_at: opts.capturedAt,
-    extractor: { name: "mediapipe-holistic-tasks-vision", version: MEDIAPIPE_VERSION, fps: Math.round(opts.fps) },
+    extractor: { name: opts.extractor ?? "mediapipe-holistic-tasks-vision", version: MEDIAPIPE_VERSION, fps: Math.round(opts.fps) },
     norm_version: NORM_VERSION,
     quality: {
       face_detected_ratio: round3(ratio(raw.mask.face)),

@@ -356,9 +356,9 @@ async function recordThenExtract(seconds: number) {
     setStatus(ui.takeStatus, "Grabando video (sin analizar todavía)...");
     const blob = await recordVideo(stream, seconds * 1000);
     ui.countdown.hidden = true;
-    setStatus(ui.takeStatus, "Extrayendo landmarks del video...");
+    setStatus(ui.takeStatus, "Extrayendo landmarks del video... (no cambies de pestaña)");
     const ex = await extractFromVideo(blob, engine, (s) =>
-      setStatus(ui.takeStatus, `Extrayendo landmarks del video... ${s.toFixed(1)} de ${seconds} s`),
+      setStatus(ui.takeStatus, `Extrayendo landmarks del video... ${s.toFixed(1)} de ${seconds} s (no cambies de pestaña)`),
     );
     await finishTake(ex.recorder, {
       source: "video",
@@ -394,7 +394,8 @@ async function finishTake(rec: TakeRecorder, info: TakeInfo) {
     const fps = raw.frameCount > 1 ? ((raw.frameCount - 1) * 1000) / ts[raw.frameCount - 1] : 0;
     const capturedAt = new Date().toISOString();
     const sampleId = `pc01-${capturedAt.replaceAll(/[:.]/g, "-")}`;
-    const meta = takeMeta(raw, { sampleId, capturedAt, fps, dominantHand: ui.hand.value as "left" | "right" });
+    const extractor = `mediapipe-${engine?.mode ?? "holistic"}-tasks-vision`;
+    const meta = takeMeta(raw, { sampleId, capturedAt, fps, dominantHand: ui.hand.value as "left" | "right", extractor });
     const saved = await saveTake(raw, meta);
     const blob = new Blob([saved.bytes as BlobPart], { type: "application/gzip" });
     if (ui.download.href) URL.revokeObjectURL(ui.download.href);
