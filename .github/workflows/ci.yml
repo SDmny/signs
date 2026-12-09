@@ -64,3 +64,41 @@ jobs:
       - name: Aviso si falta SONAR_TOKEN
         if: env.SONAR_TOKEN == ''
         run: echo "::warning::Falta el secreto SONAR_TOKEN; se omitió el análisis de SonarQube Cloud."
+
+  # PC-05: levanta Supabase local (Postgres, Auth, API y Mailpit en Docker) y prueba
+  # que los roles viajan en el JWT y que las políticas por fila los aplican.
+  pc-05-roles-supabase:
+    name: PC-05 · roles y RLS en Supabase local
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: spikes/pc-05-roles
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: spikes/pc-05-roles/package-lock.json
+
+      - name: Instalar la CLI de Supabase (versión fija en package-lock.json)
+        run: npm ci
+
+      - name: Levantar Supabase local y aplicar migraciones
+        run: npm run start
+
+      - name: Revisar las funciones SQL (supabase db lint)
+        run: npm run lint:db
+
+      - name: Pruebas de permisos por rol (pgTAP, supabase test db)
+        run: npm run test:db
+
+      - name: JWT de cada rol, invitación por correo y RLS por la API
+        run: |
+          set -a; eval "$(npx supabase status -o env)"; set +a
+          node print-jwt.mjs
+
+      - name: Apagar Supabase
+        if: always()
+        run: npm run stop

@@ -27,6 +27,7 @@ La arquitectura pone todo el cómputo de visión e inferencia en el navegador y 
 | AD-08 | Retroalimentación por plantillas: distancia por capa contra la plantilla de referencia de cada frase, alineada con DTW | Explica qué falló aunque haya pocos datos | Solo la probabilidad del clasificador |
 | AD-09 | Repetición espaciada con [ts-fsrs](https://cdn.jsdelivr.net/npm/ts-fsrs@5.4.1/README.md) (algoritmo FSRS) y progreso en IndexedDB | Algoritmo abierto y moderno; el progreso no sale del dispositivo | SM-2 propio |
 | AD-10 | Paquetes y modelos se publican como artefactos inmutables con manifiesto y hash, y se cachean en el dispositivo | Versionado rastreable y uso sin conexión | Leer siempre de la base en vivo |
+| AD-11 | Beta en la capa gratuita: Supabase Storage guarda solo las tomas publicadas en un paquete (y, mientras dura, las que están en revisión); borradores, rechazadas y retiradas se quedan en el dispositivo del autor o se borran, y la fila conserva ruta y sha256. Si el DIF se suma y crece el volumen, los archivos pasan a Cloudflare R2 (10 GB gratis) y Supabase sigue con la base, Auth y los permisos (decisión de SD, 2026-12-09, [PC-05](../tickets/epic-pruebas-de-concepto/pc-05-resultado.md)) | ~2,730 tomas pesan ≈1.25 GB y la capa gratuita da 1 GB de Storage | Supabase Pro (25 USD al mes) desde el inicio |
 
 ## Vista general
 
@@ -228,7 +229,7 @@ El mismo módulo `packages/capture` sirve para grabar en el Studio y para practi
 5. **Verificación previa.** Sobre una ventana de 1 s se calculan encuadre (hombros y caderas visibles), detección de cada mano y rostro, y fps real; el botón de grabar se habilita cuando todo pasa.
 6. **Máquina de estados de la toma.** Inactivo, cuenta regresiva (3 s), grabando, fin. El fin se detecta por 0.5 s en pose neutra (manos abajo) o por botón.
 7. **Codificación.** Un Web Worker cuantiza a int16, arma el JSON, lo comprime con `CompressionStream('gzip')` y calcula el sha256.
-8. **Envío.** El archivo sube a `samples/{signer_id}/{sample_id}.lsm.json.gz` en Storage y una llamada RPC crea la fila en `samples`. Sin red, el archivo queda en IndexedDB y se reintenta al volver la conexión.
+8. **Envío.** El archivo sube a `samples/{signer_id}/{sample_id}.lsm.json.gz` en Storage y una llamada RPC crea la fila en `samples`. Sin red, el archivo queda en IndexedDB y se reintenta al volver la conexión. Por AD-11, el borrador se queda en el dispositivo y el archivo sube al enviarlo a revisión; si la toma se rechaza o se retira, se borra de Storage y la fila guarda su sha256.
 
 En el Simulador y el vocabulario los pasos 7 y 8 se sustituyen por la normalización y la inferencia locales, y los cuadros se descartan al terminar (NFR4).
 
@@ -360,7 +361,7 @@ Otros riesgos:
 
 - **Un solo señante.** El modelo puede fallar con otra persona en la demo; mitigación en el PRD (30 tomas variadas por frase y ensayo con otra persona).
 - **Celulares de gama baja.** Holistic con _blendshapes_ puede no llegar a 20 fps; el simulador baja a 15 fps y la grabación del Studio se limita a laptop.
-- **Límites de capa gratuita de Supabase.** Videos maestros y modelos son pocos y pequeños en la beta; vigilar el almacenamiento cuando entren datos reales.
+- **Límites de capa gratuita de Supabase.** 1 GB de Storage no alcanza para todas las tomas (≈1.25 GB); se mitiga con AD-11 (solo tomas publicadas en la nube, R2 si crece). Además: pausa tras 7 días sin uso, sin respaldos automáticos y correo de Auth limitado a 2 por hora (hace falta SMTP propio para invitar al DIF). Ver [PC-05](../tickets/epic-pruebas-de-concepto/pc-05-resultado.md).
 - **Cambios de API de MediaPipe.** Versión fijada y modelo servido desde la app, sin depender de la CDN.
 
 **Siguiente paso.** En el BMAD Method sigue la revisión del Product Owner (validar PRD y arquitectura juntos) y dividir las épicas en historias listas para desarrollo, empezando por las pruebas PC-01 a PC-04 y la Historia 1.1. Para escribir código hace falta un repositorio, que crearía solo con tu aprobación.
