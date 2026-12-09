@@ -17,7 +17,7 @@ def test_golden_parity_with_typescript():
 
 
 def test_main_prints_parity(capsys):
-    assert decode.main(["decode.py"]) == 0
+    assert decode.main() == 0
     assert "Paridad TypeScript-Python: sí" in capsys.readouterr().out
 
 

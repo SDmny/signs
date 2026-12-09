@@ -3,7 +3,10 @@
 Comprueba la paridad con TypeScript (INV-9): decodifica la toma dorada y la compara
 con la salida esperada que generó el codec de TypeScript, con tolerancia 1e-5.
 
-Uso: python -I spikes/pc-03-codec/decode.py [ruta.lsm.json.gz] [expected.json]
+Uso: python -I spikes/pc-03-codec/decode.py
+
+Solo lee la toma dorada de `golden/`: no acepta rutas por línea de comandos, para
+que nadie pueda hacerle leer archivos fuera de la carpeta (path traversal).
 """
 
 from __future__ import annotations
@@ -139,11 +142,10 @@ def compare(take: dict, sha256: str, expected: dict) -> float:
     return worst
 
 
-def main(argv: list[str]) -> int:
-    path = Path(argv[1]) if len(argv) > 1 else GOLDEN_FILE
-    expected_path = Path(argv[2]) if len(argv) > 2 else EXPECTED_FILE
+def main() -> int:
+    path = GOLDEN_FILE
     take, sha256 = read_take_file(path)
-    expected = json.loads(expected_path.read_text(encoding="utf-8"))
+    expected = json.loads(EXPECTED_FILE.read_text(encoding="utf-8"))
     worst = compare(take, sha256, expected)
     print(f"Archivo: {path.name} · {path.stat().st_size / 1024:.1f} KB · sha256 {sha256}")
     print(f"Cuadros: {take['frame_count']} · Python {sys.version.split()[0]}")
@@ -153,4 +155,4 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(main())

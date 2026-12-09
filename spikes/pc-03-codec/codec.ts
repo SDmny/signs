@@ -185,7 +185,8 @@ export function unpackBitset(bytes: Uint8Array, count: number): boolean[] {
 const b64 = bytesToBase64;
 
 /** Arma el objeto JSON de la toma (sin comprimir). */
-export function encodeTake(raw: RawTake, meta: TakeMeta, stats: EncodeStats = { clamped: 0 }) {
+export function encodeTake(raw: RawTake, meta: TakeMeta, statsOut?: EncodeStats) {
+  const stats = statsOut ?? { clamped: 0 };
   const f = raw.frameCount;
   const always = null;
   return {
