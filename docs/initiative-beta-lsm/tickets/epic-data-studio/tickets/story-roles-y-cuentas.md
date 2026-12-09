@@ -1,0 +1,57 @@
+---
+id: 7
+type: story
+title: "Roles y cuentas"
+parent: epic-data-studio
+covers: [E01-REQ-16, E01-REQ-17, E01-REQ-30]
+okrs: [OKR-4]
+invariants: [INV-3, INV-5]
+context:
+  - docs/initiative-beta-lsm/arch-spine-beta-lsm/arch-spine-beta-lsm.md
+  - docs/initiative-beta-lsm/tickets/epic-pruebas-de-concepto/tickets/spike-pc-05-roles-con-supabase.md
+after: [1]
+refined: false
+hitl: false
+risk: high
+---
+
+# Roles y cuentas
+
+## Description
+
+El Administrador invita personas con un rol, para que cada quien vea y haga solo lo que le toca. Completa la matriz de permisos que la Historia 1.1 dejó en "solo admin".
+
+## Requirements
+
+- **E01-REQ-16 — Roles:** WHEN el Administrador invita a una persona, el sistema shall asignarle uno de los seis roles y aplicar su alcance con políticas por fila.
+- **E01-REQ-17 — Cuentas demo:** WHEN una cuenta tiene `is_demo`, el Studio shall mostrar una marca visible y crear sus tomas como `demo`.
+- **Gestión:** WHEN el Administrador cambia el rol o desactiva una cuenta, el sistema shall aplicarlo en el siguiente token y registrarlo en `audit_log`.
+- **Matriz:** La base shall aplicar la matriz de permisos de la arquitectura para los seis roles.
+- **E01-REQ-30 (OKR-4) — Pruebas de permisos:** WHEN corre la CI, `supabase test db` shall probar los seis roles y cada función de transición con al menos un intento prohibido.
+- **Fuera de alcance de rol:** IF un rol intenta leer o escribir fuera de su alcance, THEN la política shall devolver 0 filas o un error.
+- **Demo aislada:** IF una cuenta demo intenta leer tomas `beta` o `real`, THEN la política shall devolver 0 filas.
+- **Navegación por rol:** WHEN inicia sesión un `student`, la app shall llevarlo a `/sim` y ocultar `/studio`.
+
+## Invariants & Boundaries
+
+- Binding invariants: `INV-3`, `INV-5`.
+- Must not change: el patrón del hook confirmado en PC-05.
+
+## Verification
+
+| Case / ID | Input / Condition | Expected Observable Output | Check Method |
+| --- | --- | --- | --- |
+| E01-REQ-16 | Invitar como `deaf_validator` | JWT con `user_role` = `deaf_validator` | pgTAP |
+| E01-REQ-30 (OKR-4) | Cada celda "No" de la matriz | Intento prohibido falla | pgTAP, una prueba por celda |
+| E01-REQ-17 | Cuenta demo graba | Marca visible y toma `demo` | Playwright + pgTAP |
+| Demo aislada | Demo lee `samples` del autor | 0 filas | pgTAP |
+| Navegación | `student` abre `/studio` | Redirige a `/sim` | Playwright |
+
+Verify: `supabase test db` pasa una prueba por rol con intentos prohibidos; una cuenta demo muestra su marca y sus tomas quedan como `demo`.
+
+## References
+
+- parent — docs/initiative-beta-lsm/tickets/epic-data-studio/epic-data-studio.md, Requirements
+- architecture — docs/initiative-beta-lsm/arch-spine-beta-lsm/arch-spine-beta-lsm.md, AD-04, "Matriz de permisos"
+- spike — docs/initiative-beta-lsm/tickets/epic-pruebas-de-concepto/tickets/spike-pc-05-roles-con-supabase.md
+- prd — docs/initiative-beta-lsm/prd-beta-lsm/prd-beta-lsm.md, "Historia 1.7", pantalla "Usuarios y bitácora"

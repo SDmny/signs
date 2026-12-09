@@ -1,0 +1,7 @@
+# Configuración del equipo para BMAD Method (override de _bmad/config.toml, que genera `bmad setup`).
+# Los documentos de planeación y los tickets viven en docs/, junto al código.
+[core]
+project_name = "Señas"
+output_folder = "{project-root}/docs"
+communication_language = "Español"
+document_output_language = "Español"

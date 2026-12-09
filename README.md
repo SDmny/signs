@@ -41,14 +41,15 @@ npm run dev
 ## Metodología
 
 Se desarrolla con **[BMAD Method](https://github.com/bmad-code-org/BMAD-METHOD)**: Analyst → PM (PRD) → Architect → PO → historias → Dev.
-Documentos de planeación en [`docs/`](docs/).
+Documentos de planeación y tickets en [`docs/`](docs/README.md).
 
 ## Roadmap
 
 - [x] Fase 1: Análisis
 - [x] Fase 2: PRD
 - [x] Fase 3: Arquitectura
-- [ ] Pruebas de concepto PC-01 a PC-04
+- [x] Revisión del PO e historias
+- [ ] Pruebas de concepto PC-01 a PC-06
 - [ ] Épica 1: Data Studio
 - [ ] Épica 2: Simulador
 - [ ] Épica 3: Vocabulario
