@@ -18,7 +18,7 @@ La arquitectura pone todo el cómputo de visión e inferencia en el navegador y 
 | ID | Decisión | Por qué | Alternativa descartada |
 |---|---|---|---|
 | AD-01 | Una app Next.js (App Router, TypeScript) con rutas `/studio`, `/sim` y `/vocab`, instalable como PWA | Un solo despliegue y un solo código de cámara para los tres módulos | Dos apps separadas |
-| AD-02 | MediaPipe Holistic Landmarker de `@mediapipe/tasks-vision`, versión fijada, en modo `VIDEO` | Es la única tarea que entrega rostro, pose y manos juntos en Web | Tres landmarkers separados sincronizados a mano |
+| AD-02 | MediaPipe de `@mediapipe/tasks-vision` 1.3.0 en modo `VIDEO`. **Studio:** se graba video y los landmarks se extraen después, cuadro por cuadro, con Holistic Landmarker con _blendshapes_. **Simulador y tarjetas:** en vivo con PoseLandmarker lite + HandLandmarker en cada cuadro y FaceLandmarker cada 3 cuadros (~10 fps con GPU); el reconocedor se entrena con tomas reducidas a 10 fps. `capture.extractor.name` dice qué motor produjo cada toma (decisión de SD, 2026-12-09, [PC-01](../tickets/epic-pruebas-de-concepto/pc-01-resultado.md)) | Holistic en vivo dio 8 fps en la laptop de la demo (Intel UHD); extraer después conserva todos los cuadros de la cámara, y los modelos separados son los más rápidos en vivo | Holistic en vivo a 20 fps (no alcanza); exigir otra laptop |
 | AD-03 | Supabase: Postgres, Auth, Storage; reglas de negocio en funciones SQL y políticas por fila | Los permisos viven en la base y no se pueden saltar desde el cliente | FastAPI como capa intermedia desde el inicio |
 | AD-04 | Roles con el patrón oficial de Supabase: tabla `user_roles`, _custom access token hook_ que añade `user_role` al JWT y función `authorize()` en las políticas ([guía RBAC](https://supabase.com/docs/guides/database/postgres/custom-claims-and-role-based-access-control-rbac)) | Patrón documentado y probado | Roles solo en la interfaz |
 | AD-05 | Archivo de toma: JSON con metadatos y arreglos int16 en base64, comprimido con gzip | Legible, autocontenido y menor a 1 MB por 5 s | Video, CSV, Protocol Buffers |
@@ -223,7 +223,7 @@ El esquema completo vive en `packages/schema` y se publica con cada versión; un
 El mismo módulo `packages/capture` sirve para grabar en el Studio y para practicar en el Simulador y en las tarjetas; solo cambia qué se hace con los cuadros al final.
 
 1. **Cámara.** `getUserMedia` pide 1280 × 720 a 30 fps; si el equipo no lo da, se acepta 640 × 480 y se anota en `capture.device`.
-2. **Detección por cuadro.** Con `requestVideoFrameCallback` (o `requestAnimationFrame` como respaldo) se llama `detectForVideo(video, timestamp)` del Holistic Landmarker con `outputFaceBlendshapes: true`, delegado GPU y respaldo CPU.
+2. **Detección por cuadro.** Con `requestVideoFrameCallback` (o `requestAnimationFrame` como respaldo) se llama `detectForVideo(video, timestamp)`, delegado GPU y respaldo CPU. En la vista previa y en el Simulador corre el motor de modelos separados (AD-02). Al grabar en el Studio, la cámara se guarda como video con `MediaRecorder` sin analizar; al terminar, el video se reproduce pausándose en cada cuadro y Holistic con `outputFaceBlendshapes: true` extrae los landmarks. El video solo vive en memoria y se descarta tras extraer.
 3. **Buffer.** Los resultados se copian a arreglos `Float32Array` preasignados (anillo de 20 s), sin crear objetos por cuadro, para no provocar pausas del recolector de basura.
 4. **Dibujo.** Un `canvas` encima del video dibuja pose, manos y rostro con colores fijos por capa.
 5. **Verificación previa.** Sobre una ventana de 1 s se calculan encuadre (hombros y caderas visibles), detección de cada mano y rostro, y fps real; el botón de grabar se habilita cuando todo pasa.
@@ -352,7 +352,7 @@ Cuatro pruebas de concepto cortas deben hacerse antes de la Historia 1.1, porque
 
 | ID | Prueba de concepto | Qué decide | Criterio de éxito |
 |---|---|---|---|
-| PC-01 | Holistic Landmarker en Chrome y Edge con la versión fijada, con _blendshapes_ activos | Si AD-02 se sostiene | 20 fps o más en la laptop de la demo |
+| PC-01 | Holistic Landmarker en Chrome y Edge con la versión fijada, con _blendshapes_ activos | Si AD-02 se sostiene | **Cerrada 2026-12-09:** 8 fps en vivo; AD-02 cambia a extracción posterior en el Studio y modelos separados en vivo ([resultado](../tickets/epic-pruebas-de-concepto/pc-01-resultado.md)) |
 | PC-02 | MediaPipe dentro de un Web Worker | Dónde corre la detección | Funciona sin pérdida de fps; si no, se queda en el hilo principal |
 | PC-03 | Codec de toma de 5 s | AD-05 | Menos de 1 MB y error de cuantización menor a 0.0001 |
 | PC-04 | Modelo mínimo con 3 frases y 20 tomas cada una, de punta a punta hasta ONNX en el navegador | AD-07 y AD-08 | Paridad con PyTorch y respuesta menor a 500 ms |
@@ -360,7 +360,7 @@ Cuatro pruebas de concepto cortas deben hacerse antes de la Historia 1.1, porque
 Otros riesgos:
 
 - **Un solo señante.** El modelo puede fallar con otra persona en la demo; mitigación en el PRD (30 tomas variadas por frase y ensayo con otra persona).
-- **Celulares de gama baja.** Holistic con _blendshapes_ puede no llegar a 20 fps; el simulador baja a 15 fps y la grabación del Studio se limita a laptop.
+- **Equipos lentos.** En la laptop de la demo Holistic da 8 fps en vivo y los modelos separados ~10 fps; el Simulador trabaja a 10 fps y el Studio extrae después (una toma de 5 s tarda unos 30 s). En celulares de gama baja puede ser menos; la grabación del Studio se limita a laptop.
 - **Límites de capa gratuita de Supabase.** 1 GB de Storage no alcanza para todas las tomas (≈1.25 GB); se mitiga con AD-11 (solo tomas publicadas en la nube, R2 si crece). Además: pausa tras 7 días sin uso, sin respaldos automáticos y correo de Auth limitado a 2 por hora (hace falta SMTP propio para invitar al DIF). Ver [PC-05](../tickets/epic-pruebas-de-concepto/pc-05-resultado.md).
 - **Cambios de API de MediaPipe.** Versión fijada y modelo servido desde la app, sin depender de la CDN.
 

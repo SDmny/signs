@@ -1,6 +1,6 @@
 # PC-01 · Resultado: MediaPipe Holistic en el navegador
 
-Estado: **en curso**. Prototipo listo en [`spikes/pc-01-holistic/`](../../../../spikes/pc-01-holistic/); falta la medición en la laptop de SD.
+Estado: **cerrada** (2026-12-09). Prototipo en [`spikes/pc-01-holistic/`](../../../../spikes/pc-01-holistic/).
 
 ## Versión fijada
 
@@ -57,7 +57,7 @@ Tomas grabando video y extrayendo después:
 - La toma de 5 s conservó todos los cuadros de la cámara: 98 cuadros, 148 KB (a 30 fps serían unos 450 KB, en línea con PC-03), error 5 × 10⁻⁵, rostro y manos al 100 %.
 - La de 10 s perdió cuadros: el video se reproducía en cámara lenta y, si el equipo se atrasaba (o la pestaña pasaba a segundo plano), Chrome saltaba cuadros. **Corregido:** ahora el video se pausa en cada cuadro mientras MediaPipe lo procesa y luego se reanuda. En el contenedor, tomas de 10 s con Holistic y con Separados conservaron 299 de 299 y 300 de 300 cuadros (unos 63 s de extracción).
 
-## Decisión (propuesta, pendiente de SD)
+## Decisión (aprobada por SD el 2026-12-09)
 
 - **AD-02 no se sostiene como captura en vivo** en la laptop de la demo (máximo 9.6 fps).
 - **Studio (Épica 1):** grabar video y extraer los landmarks después con **Holistic con blendshapes**, `@mediapipe/tasks-vision` 1.3.0. Se conservan todos los cuadros que da la cámara (20–30 fps). Una toma de 5 s tarda unos 30 s en procesarse, y se puede extraer mientras se graba la siguiente. La vista previa en vivo a unos 8 fps alcanza para encuadrar. El video no sale del navegador y se descarta tras extraer.
