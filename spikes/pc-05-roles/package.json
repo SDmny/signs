@@ -1,0 +1,19 @@
+{
+  "name": "pc-05-roles",
+  "private": true,
+  "type": "module",
+  "description": "PC-05: roles en el JWT y políticas por fila con Supabase local (código desechable)",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "start": "supabase start -x studio,realtime,storage-api,imgproxy,edge-runtime,logflare,vector,postgres-meta,supavisor",
+    "stop": "supabase stop --no-backup",
+    "reset": "supabase db reset",
+    "test:db": "supabase test db",
+    "lint:db": "supabase db lint --level warning --fail-on error",
+    "test": "node --test",
+    "jwt": "node print-jwt.mjs"
+  },
+  "devDependencies": {
+    "supabase": "3.5.0"
+  }
+}

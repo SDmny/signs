@@ -55,3 +55,8 @@ Verify: `supabase test db` pasa una prueba por rol con intentos prohibidos; una 
 - architecture — docs/initiative-beta-lsm/arch-spine-beta-lsm/arch-spine-beta-lsm.md, AD-04, "Matriz de permisos"
 - spike — docs/initiative-beta-lsm/tickets/epic-pruebas-de-concepto/tickets/spike-pc-05-roles-con-supabase.md
 - prd — docs/initiative-beta-lsm/prd-beta-lsm/prd-beta-lsm.md, "Historia 1.7", pantalla "Usuarios y bitácora"
+- result — docs/initiative-beta-lsm/tickets/epic-pruebas-de-concepto/pc-05-resultado.md, "Decisión"
+
+## Notes
+
+- Decision: 2026-12-09 — PC-05: el rol sale de `invitations` (nunca de `user_metadata`), un rol por cuenta, `is_demo` viaja en el JWT con una política restrictiva. Desactivar una cuenta también la bloquea en Auth (`ban_duration`) para que no renueve su token; quitar el rol no basta.
