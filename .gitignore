@@ -265,3 +265,8 @@ lcov.info
 
 # PC-01: WebAssembly y modelo de MediaPipe (los prepara `npm run assets`)
 spikes/pc-01-holistic/public/mediapipe/
+
+# PC-06: WebAssembly y modelo de manos (`npm run assets`) y datos exportados de la página
+spikes/pc-06-deletreo/public/mediapipe/
+spikes/pc-06-deletreo/data/
+*.pc06.json.gz

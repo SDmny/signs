@@ -98,6 +98,39 @@ jobs:
       - name: Prueba de humo con cámara simulada
         run: npm run smoke
 
+  # PC-06: la página de deletreo compila y, en Chromium sin pantalla con cámara simulada,
+  # carga el detector de manos, graba ráfagas (en vivo y con video), entrena con datos
+  # inventados y exporta. La exactitud real sale de las grabaciones de SD, no de aquí.
+  pc-06-deletreo:
+    name: PC-06 · deletreo y números (tipos, build y humo en Chromium)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: spikes/pc-06-deletreo
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: spikes/pc-06-deletreo/package-lock.json
+
+      - name: Instalar dependencias (versiones fijas en package-lock.json)
+        run: npm ci
+
+      - name: Revisar tipos (tsc)
+        run: npm run typecheck
+
+      - name: Compilar la página (descarga y verifica el modelo de manos)
+        run: npm run build
+
+      - name: Instalar Chromium para Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Prueba de humo con cámara simulada
+        run: npm run smoke
+
   # PC-05: levanta Supabase local (Postgres, Auth, API y Mailpit en Docker) y prueba
   # que los roles viajan en el JWT y que las políticas por fila los aplican.
   pc-05-roles-supabase:
