@@ -1,0 +1,76 @@
+{
+  "schema": "lsm-studio/model",
+  "model_id": "phrases-pc04",
+  "version": "0.0.1-pc04",
+  "package": {
+    "slug": "pc04-sintetico",
+    "version": "0.0.0"
+  },
+  "norm_version": "v1",
+  "feature_version": "f1",
+  "input": {
+    "name": "x",
+    "shape": [
+      1,
+      64,
+      381
+    ],
+    "dtype": "float32"
+  },
+  "output": {
+    "name": "probs"
+  },
+  "labels": [
+    "phr_urg_001",
+    "phr_urg_003",
+    "phr_urg_006",
+    "other"
+  ],
+  "glosses": {
+    "phr_urg_001": "TU NOMBRE QUÉ",
+    "phr_urg_003": "TÚ SENTIR CÓMO",
+    "phr_urg_006": "TÚ FIEBRE TENER",
+    "other": "OTRA-COSA"
+  },
+  "templates_order": [
+    "phr_urg_001",
+    "phr_urg_003",
+    "phr_urg_006"
+  ],
+  "accept": {
+    "min_prob": 0.6
+  },
+  "files": {
+    "onnx": {
+      "path": "model.onnx",
+      "sha256": "31d622082bf4328d082e9264f862337fc6e197102f5841f1387485493c292d64",
+      "bytes": 403633
+    },
+    "templates": {
+      "path": "templates.f16.bin",
+      "sha256": "bbc44615b65c219b6b7d9553f9f1b1f4457dbd4a34382070a0d5f4057fba7ee8"
+    },
+    "thresholds": {
+      "path": "thresholds.json",
+      "sha256": "c3389b3860d043d94eff0c1488313fc86634191b812ef17765612cf8275bdc6f"
+    }
+  },
+  "metrics": {
+    "split": "ultimas_tomas_por_clase",
+    "train": 64,
+    "val": 16,
+    "accuracy_val_live": 1.0,
+    "accuracy_val_full": 0.9375,
+    "accuracy_train_live": 1.0,
+    "params": 99396,
+    "train_seconds": 30.1,
+    "parity_torch_vs_onnxruntime_python": 1.1920928955078125e-07
+  },
+  "trained_on": {
+    "signers": 0,
+    "provenance": [
+      "sintetico"
+    ],
+    "takes": 80
+  }
+}

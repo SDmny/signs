@@ -250,6 +250,9 @@ models/checkpoints/
 *.h5
 *.onnx
 !public/models/*.onnx
+# PC-04: modelo y tomas sintéticas de la CI (inventadas, sin datos de personas)
+!spikes/pc-04-onnx/fixtures/**/*.onnx
+!spikes/pc-04-onnx/fixtures/**/*.lsm.json.gz
 
 # Sistema / editores
 .DS_Store

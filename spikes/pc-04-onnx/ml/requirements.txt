@@ -1,0 +1,5 @@
+# PC-04 · entrenamiento y exportación. torch se instala aparte desde el índice de CPU
+# (https://download.pytorch.org/whl/cpu) para no bajar las bibliotecas de CUDA.
+numpy==2.5.5
+onnx==1.23.2
+onnxruntime==1.32.0
