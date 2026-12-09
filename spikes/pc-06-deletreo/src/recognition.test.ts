@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { Decoder, decodeFrames } from "./decoder.ts";
-import { classifier, evaluateModel, percentile, suggestThreshold, trainAndEvaluate, type Evaluation } from "./evaluate.ts";
+import { classifier, editDistance, evaluateModel, percentile, suggestThreshold, trainAndEvaluate, wordTest, type Evaluation } from "./evaluate.ts";
 import type { Mlp } from "./mlp.ts";
 import { attemptCorrect, buildReport, compactMatrix } from "./report.ts";
 import { synthDataset, synthFrames, synthSegment } from "./synthetic.ts";
@@ -57,7 +57,7 @@ test("deletrea una palabra con dobles grabadas y no grabadas (MM) sin bajar la m
   );
   const d = decodeFrames(frames, classifier(model, "deletreo"));
   assert.equal(d.text(), "SALLZMMA");
-  assert.ok(d.tokens.every((t) => t.latencyMs >= 300 && t.latencyMs < 700));
+  assert.ok(d.tokens.every((t) => t.latencyMs >= 150 && t.latencyMs < 700));
   assert.equal(d.tokens.filter((t) => t.double).length, 2);
 });
 
@@ -115,4 +115,20 @@ test("la matriz compacta muestra solo las clases con errores", () => {
   const rows = compactMatrix(r);
   assert.equal(rows[0], "| verdad \\ dijo | A | B | C |");
   assert.equal(rows.length, 5);
+});
+
+test("palabras armadas con repeticiones de prueba y distancia de edición", () => {
+  assert.equal(evaluation.words, undefined, "con solo 7 letras no se arma ningún nombre de la lista");
+  assert.equal(editDistance([..."SALA"], [..."SALA"]), 0);
+  assert.equal(editDistance([..."CLA"], [..."HOLA"]), 2);
+  assert.equal(editDistance([], [..."AB"]), 2);
+  const r = wordTest(model, ds.segments.filter((s) => s.round === 2), {}, ["LAZ", "BAJA", "ÑU"], 2)!;
+  assert.equal(r.words, 4);
+  assert.ok(r.exact >= 3, `exactas ${r.exact}`);
+  assert.ok(r.lettersOk <= r.letters);
+  assert.equal(wordTest(model, [], {}, ["LA"]), undefined);
+  const wrong = { ...r, exact: 0, examples: [{ expected: "LAZ", got: "LA" }] };
+  const text = buildReport({ browser: "x", gpu: "y", delegate: "GPU", liveFps: 10, inferenceMs: 0.1 }, ds, { ...evaluation, words: wrong });
+  assert.ok(text.includes('LAZ → "LA"'));
+  assert.ok(text.includes("Palabras armadas"));
 });

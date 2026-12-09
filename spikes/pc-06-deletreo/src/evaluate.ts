@@ -11,7 +11,8 @@ import { examples, examplesFromSegment, splitTrainTest, type Dataset, type Examp
 import { decodeFrames, DEFAULT_DECODER, type DecoderOptions } from "./decoder.ts";
 import { argmax, train, type Mlp, type TrainOptions } from "./mlp.ts";
 import { rng } from "./mlp.ts";
-import { allowedClasses, CLASSES, entryById, modeOf, type Mode } from "./vocab.ts";
+import type { HandFrame } from "./hand.ts";
+import { allowedClasses, CLASSES, entryById, modeOf, spell, type Mode } from "./vocab.ts";
 
 export interface Confusion {
   truth: string;
@@ -39,6 +40,15 @@ export interface LateralStats {
   suggested: number | null;
 }
 
+/** Palabras armadas con repeticiones reales de prueba (ver `wordTest`). */
+export interface WordResult {
+  words: number;
+  exact: number;
+  letters: number;
+  lettersOk: number; // letras de la palabra menos la distancia de edición
+  examples: { expected: string; got: string }[];
+}
+
 export interface Evaluation {
   how: string;
   trainSegments: number;
@@ -49,6 +59,7 @@ export interface Evaluation {
   byMode: Partial<Record<Mode, ModeResult>>;
   sequence: { letras: SequenceResult; dobles: SequenceResult; numeros: SequenceResult };
   lateral: LateralStats;
+  words?: WordResult;
 }
 
 export function classifier(model: Mlp, mode: Mode) {
@@ -158,6 +169,74 @@ export function evaluateModel(
   return { byMode, sequence, lateral };
 }
 
+/** Nombres para la prueba de palabras: cubren casi todo el alfabeto, incluidas J, K, Ñ, Q, X y Z. */
+export const TEST_WORDS = [
+  "HOLA", "SANDRA", "DIEGO", "MARIA", "JUAN", "PEÑA", "LUCIA", "ROSA", "PEDRO", "KARLA",
+  "XIMENA", "QUIQUE", "FABIOLA", "TOMAS", "VICTOR", "GUADALUPE", "WENDY", "YOLANDA", "BEATRIZ", "ENRIQUE",
+];
+
+/** Distancia de edición (Levenshtein): cuántas letras hay que agregar, quitar o cambiar. */
+export function editDistance(a: string[], b: string[]): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) row.push(Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)));
+    prev = row;
+  }
+  return prev[b.length];
+}
+
+/**
+ * Arma una palabra con repeticiones reales: la primera letra con la mano subiendo, las demás
+ * con su parte sostenida, pegadas con 150 ms de transición, y al final la mano sale del cuadro.
+ * Es más difícil que una letra suelta y más fácil que deletrear de verdad (las transiciones son rectas).
+ */
+export function composeWord(segs: Segment[]): HandFrame[] {
+  const d0 = segs[0].frames.at(-1)!.t;
+  let frames = segs[0].frames.filter((f) => f.lm && f.t <= 0.8 * d0);
+  for (const seg of segs.slice(1)) {
+    const d = seg.frames.at(-1)!.t;
+    const part = seg.frames.filter((f) => f.lm && f.t >= 0.3 * d && f.t <= 0.8 * d);
+    if (part.length === 0) continue;
+    const last = frames.at(-1)!;
+    const dx = last.lm![0] - part[0].lm![0];
+    const dy = last.lm![1] - part[0].lm![1];
+    const dt = last.t + 150 - part[0].t;
+    frames = frames.concat(part.map((f) => ({ t: f.t + dt, lm: f.lm!.map((v, k) => (k % 3 === 0 ? v + dx : k % 3 === 1 ? v + dy : v)) })));
+  }
+  const end = frames.at(-1)!.t;
+  for (let k = 1; k <= 20; k++) frames.push({ t: end + k * 66, lm: null });
+  return frames;
+}
+
+export function wordTest(
+  model: Mlp,
+  test: Segment[],
+  decoder: Partial<DecoderOptions> = {},
+  words: readonly string[] = TEST_WORDS,
+  rounds = 3,
+): WordResult | undefined {
+  const byEntry = new Map<string, Segment[]>();
+  for (const s of test) byEntry.set(s.entry, [...(byEntry.get(s.entry) ?? []), s]);
+  const rand = rng(5);
+  const r: WordResult = { words: 0, exact: 0, letters: 0, lettersOk: 0, examples: [] };
+  for (let round = 0; round < rounds; round++) {
+    for (const w of words) {
+      const letters = spell(w);
+      const groups = letters.map((l) => byEntry.get(l));
+      if (groups.some((g) => !g)) continue;
+      const frames = composeWord(groups.map((g) => g![Math.floor(rand() * g!.length)]));
+      const got = decodeFrames(frames, classifier(model, "deletreo"), decoder).labels();
+      r.words++;
+      if (got.join("") === letters.join("")) r.exact++;
+      else if (r.examples.length < 8) r.examples.push({ expected: w, got: got.join("") });
+      r.letters += letters.length;
+      r.lettersOk += letters.length - Math.min(letters.length, editDistance(got, letters));
+    }
+  }
+  return r.words > 0 ? r : undefined;
+}
+
 export interface RunOptions {
   train: Partial<TrainOptions>;
   examples: ExampleOptions;
@@ -189,6 +268,7 @@ export async function trainAndEvaluate(
   );
   const trainMs = performance.now() - t0;
   const result = evaluateModel(evalModel, test, opts.decoder, exOpts);
+  const words = wordTest(evalModel, test, opts.decoder);
 
   // Para usar en vivo, se reentrena con todas las repeticiones (más datos = mejor modelo).
   const all = examples(ds.segments, exOpts);
@@ -212,6 +292,7 @@ export async function trainAndEvaluate(
       trainMs,
       finalLoss,
       ...result,
+      words,
     },
   };
 }

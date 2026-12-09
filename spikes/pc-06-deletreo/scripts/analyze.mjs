@@ -3,11 +3,12 @@
 // imprime el reporte. Sirve para probar otros ajustes sin volver a grabar.
 //
 // Uso (el archivo va en spikes/pc-06-deletreo/data/, que no se sube a git):
-//   npm run analyze -- pc06-2026-12-10.pc06.json.gz --ventana=900 --sostener=250 --umbral-doble=1.0
+//   npm run analyze -- pc06-2026-12-10.pc06.json.gz --ventana=600 --instantes=6 --sostener=300 --umbral-doble=1.2
 import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readDataset } from "../src/dataset.ts";
+import { DEFAULT_EXAMPLES, readDataset } from "../src/dataset.ts";
+import { DEFAULT_DECODER } from "../src/decoder.ts";
 import { classifier, trainAndEvaluate } from "../src/evaluate.ts";
 import { decodeFrames } from "../src/decoder.ts";
 import { attemptCorrect, buildReport } from "../src/report.ts";
@@ -16,21 +17,22 @@ const dataDir = fileURLToPath(new URL("../data/", import.meta.url));
 const args = process.argv.slice(2);
 const name = args.find((a) => !a.startsWith("--"));
 if (!name) {
-  console.error("Uso: npm run analyze -- <archivo en data/> [--ventana=600] [--sostener=300] [--umbral-doble=1.2] [--epocas=40]");
+  console.error("Uso: npm run analyze -- <archivo en data/> [--ventana=300] [--instantes=3] [--sostener=150] [--umbral-doble=0.8] [--epocas=40]");
   process.exit(1);
 }
 const flag = (key, fallback) => {
   const hit = args.find((a) => a.startsWith(`--${key}=`));
   return hit ? Number(hit.split("=")[1]) : fallback;
 };
-const window = { windowMs: flag("ventana", 600), steps: 6 };
-const decoder = { window, holdMs: flag("sostener", 300), doubleThreshold: flag("umbral-doble", 1.2) };
+const d = DEFAULT_DECODER;
+const window = { windowMs: flag("ventana", d.window.windowMs), steps: flag("instantes", d.window.steps) };
+const decoder = { ...d, window, holdMs: flag("sostener", d.holdMs), doubleThreshold: flag("umbral-doble", d.doubleThreshold) };
 
 // Solo el nombre del archivo: siempre se lee dentro de data/.
 const ds = await readDataset(new Uint8Array(await readFile(join(dataDir, basename(name)))));
 const { evaluation, model } = await trainAndEvaluate(ds, {
   train: { epochs: flag("epocas", 40), onEpoch: (e) => process.stdout.write(e % 10 === 0 ? `época ${e}\n` : "") },
-  examples: { ...(await import("../src/dataset.ts")).DEFAULT_EXAMPLES, window },
+  examples: { ...DEFAULT_EXAMPLES, window },
   decoder,
 });
 

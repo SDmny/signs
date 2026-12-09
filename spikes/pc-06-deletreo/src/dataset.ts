@@ -23,7 +23,7 @@ import {
   unpackInt16,
   unpackUint32,
 } from "../../pc-03-codec/codec.ts";
-import { HAND_VALUES, type HandFrame } from "./hand.ts";
+import { HAND_VALUES, shapeDistance, type HandFrame } from "./hand.ts";
 import { rng } from "./mlp.ts";
 import { CLASSES, NONE, entryById, type Mode } from "./vocab.ts";
 import { DEFAULT_WINDOW, windowFeatures, type WindowOptions } from "./window.ts";
@@ -99,6 +99,12 @@ export interface ExampleOptions {
   center: [number, number]; // fracción de la repetición donde terminan las ventanas con etiqueta
   seed: number;
   splices: number; // empalmes de dos letras por repetición (ver spliceExamples)
+  /**
+   * Una ventana del borde solo es "nada" si la forma de la mano ya no es la de la seña
+   * (distancia de forma mayor a esto, en palmas). Muchas personas forman la letra mientras
+   * suben la mano: etiquetar esos cuadros como "nada" le enseña al modelo a ignorar la letra.
+   */
+  noneMinShape: number;
 }
 
 export const DEFAULT_EXAMPLES: ExampleOptions = {
@@ -108,6 +114,7 @@ export const DEFAULT_EXAMPLES: ExampleOptions = {
   center: [0.45, 0.8],
   seed: 3,
   splices: 2,
+  noneMinShape: 0.4,
 };
 
 /** Índices de cuadros con mano cuyo tiempo cae en [from, to] de la duración. */
@@ -139,10 +146,13 @@ export function examplesFromSegment(seg: Segment, opts: ExampleOptions = DEFAULT
       if (x) out.push({ x, y });
     }
   };
-  add(pick(framesBetween(seg.frames, opts.center[0], opts.center[1]), opts.positives, rand), label);
+  const center = framesBetween(seg.frames, opts.center[0], opts.center[1]);
+  add(pick(center, opts.positives, rand), label);
+  const ref = center.length > 0 ? seg.frames[center[Math.floor(center.length / 2)]].lm! : null;
+  const unlike = (i: number) => !ref || shapeDistance(seg.frames[i].lm!, ref) > opts.noneMinShape;
   const half = Math.ceil(opts.negatives / 2);
-  add(pick(framesBetween(seg.frames, 0.05, 0.2), half, rand), none);
-  add(pick(framesBetween(seg.frames, 0.92, 1), opts.negatives - half, rand), none);
+  add(pick(framesBetween(seg.frames, 0.05, 0.2).filter(unlike), half, rand), none);
+  add(pick(framesBetween(seg.frames, 0.92, 1).filter(unlike), opts.negatives - half, rand), none);
   return out;
 }
 
@@ -164,7 +174,7 @@ const TRANSITION_MS = 150;
 /**
  * Empalme de dos repeticiones: la letra X sostenida, 150 ms de transición y la
  * letra Y, con Y movida para que su muñeca empiece donde terminó la de X.
- * Al deletrear en vivo la ventana de 0.6 s mezcla la letra anterior con la nueva;
+ * Al deletrear en vivo la ventana de 0.45 s mezcla la letra anterior con la nueva;
  * las repeticiones sueltas nunca muestran eso. Con estos ejemplos el modelo
  * aprende a seguir a la letra nueva sin esperar a que la ventana se limpie
  * (aumento de datos: ejemplos nuevos armados con los que ya hay).

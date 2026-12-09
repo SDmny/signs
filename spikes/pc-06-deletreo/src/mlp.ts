@@ -1,7 +1,7 @@
 /**
  * PC-06 · Red neuronal pequeña (perceptrón de una capa oculta) escrita a mano.
  *
- * Entrada (ventana de 390 rasgos) → capa oculta ReLU → softmax con una
+ * Entrada (ventana de 260 rasgos) → capa oculta ReLU → softmax con una
  * probabilidad por clase. Se entrena en el navegador con Adam en unos segundos,
  * sin Python ni librerías: para la prueba basta y deja ver cada paso.
  * En la app el modelo se entrenaría con PyTorch y se exportaría a ONNX (AD-07).

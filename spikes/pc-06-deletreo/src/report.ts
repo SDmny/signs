@@ -111,6 +111,13 @@ function evaluationSection(e: Evaluation): string[] {
     seqLine("Letras dobles", e.sequence.dobles),
     seqLine("Números", e.sequence.numeros),
     "",
+    ...(e.words
+      ? [
+          `Palabras armadas con repeticiones de prueba (${e.words.words}, nombres como SANDRA o XIMENA): ${e.words.exact} exactas (${pct(e.words.exact, e.words.words)}), ${pct(e.words.lettersOk, e.words.letters)} de las letras bien. ` +
+            (e.words.examples.length > 0 ? `Errores: ${e.words.examples.map((x) => `${x.expected} → "${x.got}"`).join(", ")}.` : ""),
+          "",
+        ]
+      : []),
     `Arrastre lateral (palmas): letras sencillas p50 ${p(l.singles, 50)}, p95 ${p(l.singles, 95)}; dobles p5 ${p(l.doubles, 5)}, p50 ${p(l.doubles, 50)}. Umbral sugerido: ${l.suggested === null ? "–" : fmt(l.suggested, 2)}.`,
     "",
   ];

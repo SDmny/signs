@@ -4,14 +4,15 @@ import type { HandFrame } from "./hand.ts";
 import { synthFrames } from "./synthetic.ts";
 import { DEFAULT_WINDOW, featureSize, STEP_VALUES, windowFeatures } from "./window.ts";
 
-test("la ventana tiene 6 instantes × 65 valores", () => {
-  assert.equal(featureSize(), 390);
+test("la ventana tiene 4 instantes × 65 valores", () => {
+  assert.equal(featureSize(), 260);
+  assert.equal(featureSize({ windowMs: 600, steps: 6 }), 390);
   const frames = synthFrames([{ label: "A", holdMs: 900 }], 1).filter((f) => f.lm);
   const x = windowFeatures(frames, 30)!;
-  assert.equal(x.length, 390);
+  assert.equal(x.length, 260);
   // El último instante es el cuadro final: su muñeca está en (0, 0) respecto a sí misma.
-  assert.equal(x[5 * STEP_VALUES + 63], 0);
-  assert.equal(x[5 * STEP_VALUES + 64], 0);
+  assert.equal(x[3 * STEP_VALUES + 63], 0);
+  assert.equal(x[3 * STEP_VALUES + 64], 0);
 });
 
 test("sin mano en el cuadro final, o con mano en menos de la mitad de la ventana, no hay rasgos", () => {
@@ -30,7 +31,8 @@ test("los rasgos casi no cambian si la cámara va a 12 fps en vez de 30", () => 
   const b = windowFeatures(slow, slow.length - 1, DEFAULT_WINDOW)!;
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff = Math.max(diff, Math.abs(a[i] - b[i]));
-  assert.ok(diff < 0.35, `diferencia máxima ${diff}`);
+  // En pleno trazo de la J, 12 fps interpolan la curva con error de ~0.4 palmas; quieta, casi 0.
+  assert.ok(diff < 0.5, `diferencia máxima ${diff}`);
 });
 
 test("una letra con movimiento deja trayectoria de la muñeca y una quieta no", () => {

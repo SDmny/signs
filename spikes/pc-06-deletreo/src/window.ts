@@ -1,14 +1,14 @@
 /**
  * PC-06 · Ventana corta de cuadros convertida en un vector de rasgos.
  *
- * El clasificador no ve cuadros sueltos sino los últimos `windowMs` (0.6 s por
+ * El clasificador no ve cuadros sueltos sino los últimos `windowMs` (0.45 s por
  * defecto), remuestreados por tiempo a `steps` instantes. Así:
  * - una letra quieta se ve igual en todos los instantes,
  * - una letra con movimiento (J, Z...) deja su trayectoria en la ventana,
  * - da igual si la cámara va a 30 fps al grabar y a 12 fps en vivo.
  *
  * Por instante: forma de la mano (63) + posición de la muñeca respecto a la del
- * último instante, en palmas (2). Total: steps × 65.
+ * último instante, en palmas (2). Total: steps × 65 (260 con los valores por defecto).
  */
 import { HAND_VALUES, palmSize, shape, wrist, type HandFrame } from "./hand.ts";
 
@@ -17,7 +17,9 @@ export interface WindowOptions {
   steps: number;
 }
 
-export const DEFAULT_WINDOW: WindowOptions = { windowMs: 600, steps: 6 };
+// Ronda 1 de SD (2026-12-09), palabras armadas con sus repeticiones: 0.45 s y 4 instantes = 39 de 60;
+// 0.6 s = 23 de 60 (la ventana larga arrastra la letra anterior); 0.3 s pierde el movimiento de la Ñ.
+export const DEFAULT_WINDOW: WindowOptions = { windowMs: 450, steps: 4 };
 export const STEP_VALUES = HAND_VALUES + 2;
 
 export function featureSize(opts: WindowOptions = DEFAULT_WINDOW): number {

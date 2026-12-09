@@ -3,21 +3,22 @@
  *
  * El deletreo encadena letras sin volver a la pose neutra, así que no sirve la
  * segmentación de señas sueltas (AD-08). Aquí se segmenta por "sostener":
- * 1. En cada cuadro se clasifica la ventana de los últimos 0.6 s.
- * 2. Una letra se acepta cuando la misma clase gana durante `holdMs` (0.3 s)
- *    con probabilidad de al menos `minProb`.
+ * 1. En cada cuadro se clasifica la ventana de los últimos 0.45 s.
+ * 2. Una letra se acepta cuando la misma clase gana durante `holdMs` (0.15 s)
+ *    con probabilidad de al menos `minProb` (50 %), y no en los primeros 0.2 s
+ *    después de que aparece la mano.
  * 3. La misma letra no se acepta dos veces seguidas a menos que la mano salga
  *    del cuadro entre una y otra. Una letra repetida
  *    en LSM se seña arrastrando la letra: eso es el modificador "doble".
  * 4. Doble: tras aceptar una letra, cuando la mano está quieta se fija un
- *    ancla; si la muñeca se desplaza de lado más de `doubleThreshold` palmas
+ *    ancla; si la muñeca se desplaza de lado más de `doubleThreshold` palmas (0.8)
  *    sin cambiar la forma de la mano, la letra se marca como doble (LL, RR...).
  *    El ancla exige quietud para que el trazo de la Z o la J no cuente como arrastre.
  */
 import { palmSize, shapeDistance, wrist, type HandFrame } from "./hand.ts";
 import { argmax } from "./mlp.ts";
 import { parseNumber, type ParsedNumber } from "./numbers.ts";
-import { CLASSES, NONE } from "./vocab.ts";
+import { CLASSES, MOVING_LETTERS, NONE } from "./vocab.ts";
 import { DEFAULT_WINDOW, windowFeatures, type WindowOptions } from "./window.ts";
 
 export interface DecoderOptions {
@@ -29,17 +30,38 @@ export interface DecoderOptions {
   shapeHold: number; // distancia de forma máxima para seguir siendo "la misma letra"
   stillSpeed: number; // palmas por segundo por debajo de las cuales la mano está quieta
   stillMs: number;
+  /** Multiplica la probabilidad de "nada" antes de decidir (< 1 = el modelo duda menos en las transiciones). */
+  noneScale: number;
+  /** Una letra sin movimiento solo se acepta con la muñeca quieta (evita letras falsas al subir la mano). */
+  requireStill: boolean;
+  /**
+   * Velocidad de cambio de la forma (palmas por segundo, suavizada) por debajo de la cual la forma
+   * está "sostenida". Una letra sin movimiento solo se acepta si la forma lleva `holdMs` sostenida:
+   * así no se aceptan las formas de paso (de H a O la mano pasa por C). Infinity = apagado.
+   */
+  shapeStillSpeed: number;
+  /** Tras aparecer la mano, no se acepta nada durante este tiempo (la mano todavía sube y pasa por formas de paso). */
+  settleMs: number;
 }
 
+/**
+ * Valores afinados con la ronda 1 de SD (2026-12-09, 867 repeticiones). Antes: sostener 0.3 s con
+ * 60 % de probabilidad y umbral de doble 1.2 palmas; muchas letras nunca se aceptaban (SD sostiene
+ * ~0.5 s) y su arrastre de doble mide 1.2 a 2.4 palmas, contra 0.46 de una letra sencilla (p95).
+ */
 export const DEFAULT_DECODER: DecoderOptions = {
   window: DEFAULT_WINDOW,
-  holdMs: 300,
-  minProb: 0.6,
+  holdMs: 150,
+  minProb: 0.5,
   resetMs: 250,
-  doubleThreshold: 1.2,
-  shapeHold: 0.35,
+  doubleThreshold: 0.8,
+  shapeHold: 0.6,
   stillSpeed: 2,
   stillMs: 120,
+  noneScale: 0.3,
+  requireStill: false,
+  shapeStillSpeed: Infinity,
+  settleMs: 200,
 };
 
 export interface Token {
@@ -69,9 +91,13 @@ export class Decoder {
   private candidate = -1;
   private candidateSince = 0;
   private lastSeen = -Infinity;
+  private appearedAt = -Infinity;
   private separated = true;
   private stillSince: number | null = null;
-  private lastStill: { x: number; t: number } | null = null;
+  /** Cuadros recientes con la muñeca quieta (último segundo): candidatos a ancla del arrastre. */
+  private stillFrames: { x: number; t: number; lm: number[] }[] = [];
+  private shapeSpeed = 0;
+  private shapeStillSince: number | null = null;
   private last: Committed | null = null;
   private prev: HandFrame | null = null;
 
@@ -96,8 +122,13 @@ export class Decoder {
       this.prev = null;
       return null;
     }
+    if (frame.t - this.lastSeen >= o.resetMs) {
+      this.appearedAt = frame.t;
+      this.candidate = -1; // lo que ganaba antes de salir la mano ya no cuenta
+    }
     this.lastSeen = frame.t;
     this.trackStill(frame);
+    this.trackShape(frame);
     const doubled = this.trackDouble(frame);
     this.prev = frame;
     if (doubled) return doubled;
@@ -105,6 +136,12 @@ export class Decoder {
     const x = windowFeatures(this.frames, this.frames.length - 1, o.window);
     if (!x) return null;
     const probs = this.classify(x);
+    const none = CLASSES.length - 1;
+    if (o.noneScale !== 1) {
+      const removed = probs[none] * (1 - o.noneScale);
+      probs[none] -= removed;
+      for (let i = 0; i < probs.length; i++) probs[i] /= 1 - removed;
+    }
     const k = argmax(probs);
     // "Nada" o duda: no se acepta nada. No cuenta como separación: entre dos letras
     // la ventana mezcla ambas formas y el modelo duda; solo bajar la mano separa.
@@ -112,11 +149,16 @@ export class Decoder {
       this.candidate = -1;
       return null;
     }
+    if (frame.t - this.appearedAt < o.settleMs) return null;
     if (k !== this.candidate) {
       this.candidate = k;
       this.candidateSince = frame.t;
     }
     if (frame.t - this.candidateSince < o.holdMs) return null;
+    if (!MOVING_LETTERS.has(CLASSES[k])) {
+      if (o.requireStill && !this.isStill(frame)) return null;
+      if (this.shapeStillSince === null || frame.t - this.shapeStillSince < o.holdMs) return null;
+    }
     if (this.last && this.last.token.label === CLASSES[k] && !this.separated) return null;
     return this.commit(k, frame);
   }
@@ -132,9 +174,14 @@ export class Decoder {
     };
     this.tokens.push(token);
     const palm = Math.max(1e-6, palmSize(frame.lm!));
-    // Ancla: el último punto donde la mano estuvo quieta desde que esta letra empezó a ganar
+    // Ancla: el último punto del último segundo donde la mano estuvo quieta con esta misma forma
     // (si la persona ya empezó a arrastrar cuando la letra se acepta, el arrastre cuenta igual).
-    const anchorX = this.lastStill && this.lastStill.t >= this.candidateSince ? this.lastStill.x : null;
+    // En las letras con movimiento (J, Z...) el ancla espera a que la mano se detenga después del
+    // trazo: si se tomara un punto quieto de antes del trazo, el trazo mismo contaría como arrastre.
+    const still = MOVING_LETTERS.has(token.label)
+      ? undefined
+      : this.stillFrames.findLast((f) => shapeDistance(f.lm, frame.lm!) <= this.opts.shapeHold);
+    const anchorX = still ? still.x : null;
     token.anchored = anchorX !== null;
     this.last = { token, lm: frame.lm!, palm, anchorX };
     this.separated = false;
@@ -146,7 +193,18 @@ export class Decoder {
     const palm = Math.max(1e-6, palmSize(frame.lm!));
     if (this.wristSpeed(frame) / palm > this.opts.stillSpeed) this.stillSince = null;
     else this.stillSince ??= frame.t;
-    if (this.isStill(frame)) this.lastStill = { x: wrist(frame.lm!)[0], t: frame.t };
+    if (this.isStill(frame)) this.stillFrames.push({ x: wrist(frame.lm!)[0], t: frame.t, lm: frame.lm! });
+    while (this.stillFrames.length > 0 && frame.t - this.stillFrames[0].t > 1000) this.stillFrames.shift();
+  }
+
+  /** Velocidad suavizada con que cambia la forma de la mano. */
+  private trackShape(frame: HandFrame): void {
+    if (this.prev?.lm && frame.t > this.prev.t) {
+      const v = shapeDistance(frame.lm!, this.prev.lm) / ((frame.t - this.prev.t) / 1000);
+      this.shapeSpeed = 0.5 * this.shapeSpeed + 0.5 * v;
+    } else this.shapeSpeed = 0;
+    if (this.shapeSpeed > this.opts.shapeStillSpeed) this.shapeStillSince = null;
+    else this.shapeStillSince ??= frame.t;
   }
 
   private isStill(frame: HandFrame): boolean {

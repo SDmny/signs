@@ -1,6 +1,6 @@
 # PC-06 · Resultado: deletreo y números en el navegador
 
-Estado: **en curso** (2026-12-09). Prototipo en [`spikes/pc-06-deletreo/`](../../../../spikes/pc-06-deletreo/). Falta que SD grabe las ráfagas y haga los intentos en vivo; las secciones "Mediciones" y "Decisión" se llenan con su reporte.
+Estado: **en curso** (2026-12-09; ronda 1 de SD grabada y ajustes afinados). Prototipo en [`spikes/pc-06-deletreo/`](../../../../spikes/pc-06-deletreo/). Falta que SD grabe las ráfagas y haga los intentos en vivo; las secciones "Mediciones" y "Decisión" se llenan con su reporte.
 
 ## Qué se construyó
 
@@ -26,12 +26,35 @@ Estado: **en curso** (2026-12-09). Prototipo en [`spikes/pc-06-deletreo/`](../..
 
 ## Mediciones
 
-_Pendiente: reporte de SD (fps en vivo, exactitud por letra y por número con la ronda 2, matriz de confusión, intentos de nombre y edad, MM y palabra con movimiento)._
+### Ronda 1 de SD (2026-12-09)
+
+Laptop de SD, Chrome, Intel UHD (Direct3D11), detector de manos con GPU: **14 a 17 fps en vivo**, clasificador **0.13 ms** por cuadro. 867 repeticiones grabadas en vivo (~15 fps): 358 de letras, 93 de dobles, 416 de números; una repetición dura 1.2 s de mediana (0.75 a 1.65 s). Sin ronda 2: se evalúa con 1 de cada 4 repeticiones (optimista).
+
+| Medida | Ajustes iniciales | Ajustes tras la ronda 1 |
+|---|---|---|
+| Por repetición, letras | 93 % | 92 % |
+| Por repetición, números | 96 % | 97 % |
+| Punta a punta, letras sueltas | 76 % (61 de 80) | 86 % (69 de 80) |
+| Punta a punta, dobles | 37 % (7 de 19) | 58 % (11 de 19) |
+| Punta a punta, números | 70 % (65 de 93) | 87 % (81 de 93) |
+| Palabras armadas con repeticiones de prueba (60 nombres) | 0 de 60 | 39 de 60 (65 %), 92 % de las letras |
+| Intentos en vivo "HOLA" (4), decodificados de nuevo | 2 de 4 en vivo | 2 de 4 |
+
+Confusiones (ajustes nuevos): D → C, H → R, I → Y, K → G/R, M → E, Ñ → N, U → R; en números 10 → 18, 17 → 18, 19 → 10, 50 → 14/90. Son pares de configuraciones parecidas (dedos extendidos, M y E cerradas, Ñ = N con movimiento).
+
+Qué falló con los ajustes iniciales y qué se cambió (`spikes/pc-06-deletreo/src/decoder.ts`, `window.ts`, `dataset.ts`):
+
+1. **Letras que nunca se aceptaban.** SD sostiene ~0.5 s; con ventana de 0.6 s y 0.3 s de sostener, la letra no alcanzaba a ganar. Ahora: ventana de **0.45 s** (4 instantes), sostener **0.15 s** con 50 % de probabilidad. Con 0.6 s las palabras armadas daban 23 de 60; con 0.3 s la Ñ perdía su movimiento.
+2. **La clase "nada" se comía letras.** SD forma la letra mientras sube la mano, así que las ventanas de borde etiquetadas "nada" tenían la forma de la letra (la H de HOLA salía como "nada" con 90 %). Ahora un borde solo es "nada" si la forma ya cambió (> 0.4 palmas), y la probabilidad de "nada" se multiplica por 0.3 al decidir.
+3. **Letras falsas al subir la mano** (7 antes de 12, 8 antes de 13): nada se acepta en los primeros **0.2 s** después de que aparece la mano.
+4. **Dobles.** El arrastre de SD mide 1.2 a 2.4 palmas y una letra sencilla se mueve hasta 0.55 (p95): umbral de **0.8** palmas. El ancla del arrastre ahora es el último punto quieto con la misma forma en el último segundo (antes, si la letra se aceptaba ya arrastrando, el arrastre no contaba), y en J, Z... espera a que termine el trazo.
+
+Pendiente: NN no se detecta (3 de 3 fallan), revisar con la ronda 2; ronda 2 y los intentos en vivo con los ajustes nuevos (nombre ×10, edad en sus dos formas ×10, doble no grabada, palabra con movimiento).
 
 ## Decisión (propuesta preliminar, se confirma con las mediciones)
 
 - **Un tercer modelo, pequeño, solo de la mano dominante**, separado del modelo de señas sueltas (GRU de 381 rasgos de PC-04). Razones: otra segmentación (por sostener, no por pose neutra), otra entrada (63 valores por cuadro, sin rostro ni cuerpo) y otro ritmo (letras de 0.3 a 0.6 s). Corre sobre el `HandLandmarker` que el Simulador ya usa en el modo "separados" (AD-02), así que no agrega detección; el clasificador tarda ~0.06 ms por cuadro en el contenedor de desarrollo (sin GPU).
-- **Segmentación:** sostener 0.3 s; la misma letra solo se repite si la mano sale del cuadro; doble = arrastre lateral de más de ~1.2 palmas con la forma sostenida (umbral a calibrar con la ronda 2).
+- **Segmentación:** ventana de 0.45 s, sostener 0.15 s, nada en los primeros 0.2 s tras aparecer la mano; la misma letra solo se repite si la mano sale del cuadro; doble = arrastre lateral de más de 0.8 palmas con la forma sostenida (calibrado con la ronda 1).
 - **Un solo modelo para letras y números, con máscara por tipo de respuesta**: el diálogo declara `deletreo` o `numero` y el modelo solo puede elegir entre esas clases. Así no se confunde la O con el 0 ni la V con el 2.
 - **Studio:** el paquete "Deletreo y números" se graba en ráfagas y se guarda solo con la mano.
 

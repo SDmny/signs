@@ -13,6 +13,7 @@ import { attemptCorrect, buildReport } from "./report.ts";
 import { getItem, removeItem, setItem } from "./store.ts";
 import { forEachFrame, recordVideo } from "./video.ts";
 import { ENTRIES, entryById, type Mode } from "./vocab.ts";
+import { featureSize } from "./window.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const video = $<HTMLVideoElement>("video");
@@ -122,8 +123,13 @@ async function loadSaved() {
   const bytes = await getItem<Uint8Array>("dataset");
   if (bytes) ds = await readDataset(bytes);
   const m = await getItem<MlpJson>("model");
-  if (m) model = Mlp.fromJSON(m);
-  evaluation = (await getItem<Evaluation>("evaluation")) ?? null;
+  // Un modelo entrenado con otra ventana (versión anterior de la página) ya no sirve: hay que reentrenar.
+  if (m && m.inputs === featureSize()) {
+    model = Mlp.fromJSON(m);
+    evaluation = (await getItem<Evaluation>("evaluation")) ?? null;
+  } else if (m) {
+    setStatus(ui.trainStatus, "Los ajustes cambiaron desde tu último entrenamiento: pulsa Entrenar y evaluar otra vez.", "bad");
+  }
   ui.hand.value = ds.dominant;
   renderEntries();
   renderReport();
