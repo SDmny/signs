@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PC-04 · Reconocer frases con ONNX y DTW</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>PC-04 · Reconocer 3 frases en el navegador</h1>
+      <p>Grabas tomas, entrenamos un modelo pequeño, y aquí lo pruebas en vivo con retroalimentación por manos, trayectoria y rostro.</p>
+    </header>
+
+    <main>
+      <section class="stage">
+        <div class="video-wrap">
+          <video id="video" playsinline muted></video>
+          <canvas id="overlay"></canvas>
+          <div id="countdown" hidden></div>
+          <div id="signal" class="signal" hidden></div>
+        </div>
+        <p class="legend">La imagen se ve como espejo. Verde: cuerpo · azul: mano izquierda · naranja: mano derecha.</p>
+        <div id="result" class="result" hidden></div>
+      </section>
+
+      <section class="panel">
+        <h2>Modelo</h2>
+        <div class="row">
+          <label>Ejecutar con
+            <select id="backend">
+              <option value="wasm">WASM (procesador)</option>
+              <option value="webgpu">WebGPU (tarjeta gráfica)</option>
+            </select>
+          </label>
+          <button id="loadModel">Cargar modelo</button>
+        </div>
+        <p id="modelStatus" class="status">Sin cargar.</p>
+
+        <details id="recordSection">
+          <summary><h2>1 · Grabar tomas</h2></summary>
+          <p class="hint">Empieza y termina cada toma con las <b>manos abajo</b> (fuera del cuadro o sobre las piernas). Así la página encuentra dónde empieza y acaba la frase.</p>
+          <div class="row">
+            <label>Frase
+              <select id="entry"></select>
+            </label>
+            <label>Duración
+              <select id="duration">
+                <option value="4">4 s</option>
+                <option value="5" selected>5 s</option>
+                <option value="6">6 s</option>
+              </select>
+            </label>
+            <label>Mano dominante
+              <select id="hand">
+                <option value="right">derecha</option>
+                <option value="left">izquierda</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
+            <button id="folder" class="secondary">Elegir carpeta de tomas</button>
+            <button id="record" disabled>Grabar toma</button>
+          </div>
+          <p id="recordStatus" class="status"></p>
+          <p id="counts" class="counts"></p>
+        </details>
+
+        <details id="practiceSection" open>
+          <summary><h2>2 · Practicar en vivo</h2></summary>
+          <div class="row">
+            <label>Frase que vas a señar
+              <select id="expected"></select>
+            </label>
+            <label>Sensibilidad de "manos abajo"
+              <input id="drop" type="range" min="0.8" max="2.2" step="0.1" value="1.4" />
+            </label>
+          </div>
+          <div class="row">
+            <button id="practice">Empezar a practicar</button>
+            <button id="manual" class="secondary" disabled>Terminar seña (barra espaciadora)</button>
+          </div>
+          <p id="practiceStatus" class="status"></p>
+          <dl class="live">
+            <dt>fps</dt><dd id="fps">–</dd>
+            <dt>estado</dt><dd id="state">–</dd>
+            <dt>reconocidos</dt><dd id="score">–</dd>
+          </dl>
+        </details>
+
+        <details id="paritySection">
+          <summary><h2>3 · Paridad y latencia</h2></summary>
+          <p class="hint">Compara el navegador con PyTorch sobre 10 tomas y mide cuánto tarda en reconocer (con WASM y con WebGPU).</p>
+          <div class="row">
+            <button id="parity">Probar paridad</button>
+            <button id="latency">Medir latencia</button>
+          </div>
+          <p id="parityStatus" class="status"></p>
+        </details>
+
+        <h2>Reporte</h2>
+        <div class="row">
+          <button id="copy">Copiar reporte</button>
+          <button id="clear" class="secondary">Borrar intentos</button>
+        </div>
+        <pre id="report"></pre>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

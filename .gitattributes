@@ -1,0 +1,4 @@
+# Archivos que se verifican por sha256 o byte por byte: git no debe cambiar sus
+# finales de línea (en Windows, core.autocrlf convierte LF en CRLF y cambia el hash).
+spikes/pc-04-onnx/fixtures/** -text
+spikes/**/golden/** -text
