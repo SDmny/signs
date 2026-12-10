@@ -5,8 +5,8 @@
  * Es el "pegamento" con la cámara y el DOM; la lógica con pruebas vive en
  * features.ts, dtw.ts, segment.ts, model.ts y report.ts.
  */
-import { DrawingUtils, HolisticLandmarker, type NormalizedLandmark } from "@mediapipe/tasks-vision";
 import * as ort from "onnxruntime-web";
+import { DrawingUtils, HolisticLandmarker, type NormalizedLandmark } from "@mediapipe/tasks-vision";
 import { createEngine, type Engine } from "../../../pc-01-holistic/src/engines.ts";
 import { extractFromVideo, recordVideo } from "../../../pc-01-holistic/src/offline.ts";
 import type { Mode } from "../../../pc-01-holistic/src/report.ts";
@@ -27,7 +27,12 @@ import {
 import { Segmenter, handsUp, segmentTake } from "./segment.ts";
 import { activeRange, readLabeledTake } from "./takefile.ts";
 
-ort.env.wasm.wasmPaths = "/ort/";
+// Dónde busca ONNX Runtime Web su WebAssembly:
+// - con `npm run dev`, Vite lo sirve desde node_modules (no deja importar .mjs de public/);
+// - compilada, desde public/ort/: si no, los hilos de ORT cargarían todo el código de la página
+//   dentro de un worker, donde no existe `document`.
+if (!import.meta.env.DEV) ort.env.wasm.wasmPaths = "/ort/";
+
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const video = byId<HTMLVideoElement>("video");

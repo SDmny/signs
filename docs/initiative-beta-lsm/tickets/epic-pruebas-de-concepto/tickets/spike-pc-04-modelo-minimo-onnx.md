@@ -49,4 +49,4 @@ AD-07 (PyTorch a ONNX con ONNX Runtime Web) y AD-08 (retroalimentación por plan
 ## Notes
 
 - Las tomas de esta prueba son `provenance: beta` y no entran al paquete `0.1.0-beta`; sirven solo para la prueba.
-- Assumption: Las 3 frases son la 1 (¿Cómo te llamas?), la 3 (¿Cómo te sientes?) y la 6 (¿Tienes fiebre?) de [frases-beta.md](../../../frases-beta.md): dos preguntas qu y una sí/no.
+- Assumption: Las 3 frases son la 1 (¿Cuál es tu nombre?), la 3 (¿Cómo te sientes?) y la 6 (¿Tienes fiebre?) de [frases-beta.md](../../../frases-beta.md): dos preguntas qu y una sí/no.

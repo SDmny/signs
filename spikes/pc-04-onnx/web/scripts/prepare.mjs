@@ -1,6 +1,6 @@
 // Prepara lo que la página sirve desde public/ (nada de esto va en git):
 // 1. MediaPipe (WebAssembly y modelos .task verificados con sha256), con el script de PC-01.
-// 2. Los archivos WebAssembly de ONNX Runtime Web en public/ort/.
+// 2. Los archivos de ONNX Runtime Web en public/ort/ (solo los usa la versión compilada, ver main.ts).
 // 3. El modelo sintético de la CI en public/model-sintetico/ (tu modelo va en public/model/).
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";

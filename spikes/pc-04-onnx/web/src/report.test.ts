@@ -47,13 +47,13 @@ test("el reporte incluye paridad, latencia e intentos", () => {
     [{ backend: "wasm", takes: 10, maxProbDiff: 2e-7, maxDistDiff: 1e-9, agree: 10 }],
     [{ backend: "webgpu", runs: 30, stats: summarize([T(12), T(14)]) }],
     [attempt("a", true), attempt(null, false)],
-    { a: "TU NOMBRE QUÉ" },
+    { a: "TU NOMBRE CUÁL" },
   );
   assert.match(md, /Intel UHD/);
   assert.match(md, /\| wasm \| 10 \| 2\.0e-7/);
   assert.match(md, /\| webgpu \| 30 \|/);
   assert.match(md, /1 de 2 reconocidos/);
-  assert.match(md, /TU NOMBRE QUÉ: 1 de 1/);
+  assert.match(md, /TU NOMBRE CUÁL: 1 de 1/);
   assert.match(md, /faltan/);
   assert.match(md, /libre/);
 });

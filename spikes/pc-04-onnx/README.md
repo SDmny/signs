@@ -71,7 +71,7 @@ Se abre Chrome o Edge en `http://localhost:5174`. La primera vez descarga los mo
 
 1. Pulsa **Cargar modelo** (carga el sintético, solo para tener la lista de frases).
 2. Abre **1 · Grabar tomas** y pulsa **Elegir carpeta de tomas**. Elige `signs\spikes\pc-04-onnx\data\takes` (créala si no existe). Ahí se guardan tus tomas y git las ignora.
-3. Para cada una de las 4 opciones (¿Cómo te llamas?, ¿Cómo te sientes?, ¿Tienes fiebre? y **otra cosa**), graba **20 tomas**:
+3. Para cada una de las 4 opciones (¿Cuál es tu nombre?, ¿Cómo te sientes?, ¿Tienes fiebre? y **otra cosa**), graba **20 tomas**:
    - Manos abajo, cuenta 3-2-1, haz la frase con su expresión (cejas fruncidas en las qu, cejas arriba en ¿Tienes fiebre?) y vuelve a bajar las manos antes de que acabe el tiempo.
    - "Otra cosa": movimientos sin significado (rascarte, acomodarte el cabello, gestos al azar).
    - Varía un poco: distancia, luz, ropa, velocidad. Si puedes, graba en dos sesiones distintas.

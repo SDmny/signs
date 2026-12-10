@@ -8,7 +8,7 @@ date: 2026-12-09
 
 Diez preguntas que el personal hace en el día a día o en una cita médica. Criterio de SD: preguntas comunes con respuestas de sentimientos (día a día), síntomas (médico) y datos que obligan a responder con letras y números variados. Es material de prueba, no un paquete validado.
 
-SD confirmó las 10 frases el 2026-12-09. También decidió que no se piden datos sensibles como domicilio o teléfono, aunque no se guarden, para que nadie piense que el proyecto recoge su información.
+SD confirmó las 10 frases el 2026-12-09. El 2026-12-10 cambió la frase 1 a "¿Cuál es tu nombre?" con la seña CUÁL al final (no QUÉ). También decidió que no se piden datos sensibles como domicilio o teléfono, aunque no se guarden, para que nadie piense que el proyecto recoge su información.
 
 Las glosas son una propuesta de orden (pregunta al final, como en el ejemplo `TÚ DOLOR DÓNDE` de la Fase 1). SD las corrige según como las seña.
 
@@ -16,7 +16,7 @@ Las glosas son una propuesta de orden (pregunta al final, como en el ejemplo `T�
 
 | # | Español | Glosa propuesta | Rasgo no manual obligatorio | Tipo de respuesta |
 | --- | --- | --- | --- | --- |
-| 1 | ¿Cómo te llamas? | TU NOMBRE QUÉ | Pregunta qu (cejas fruncidas) | Deletreo |
+| 1 | ¿Cuál es tu nombre? | TU NOMBRE CUÁL | Pregunta qu (cejas fruncidas) | Deletreo |
 | 2 | ¿Cuántos años tienes? | TU EDAD CUÁNTOS | Pregunta qu | Número |
 | 3 | ¿Cómo te sientes? | TÚ SENTIR CÓMO | Pregunta qu | Sentimiento |
 | 4 | ¿Dónde te duele? | TÚ DOLOR DÓNDE | Pregunta qu | Parte del cuerpo |

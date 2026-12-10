@@ -137,6 +137,9 @@ jobs:
       - name: Prueba de humo con cámara simulada
         run: npm run smoke
 
+      - name: Prueba de humo con el servidor de desarrollo (npm run dev, como en la laptop)
+        run: npm run smoke:dev
+
   # PC-05: levanta Supabase local (Postgres, Auth, API y Mailpit en Docker) y prueba
   # que los roles viajan en el JWT y que las políticas por fila los aplican.
   pc-05-roles-supabase:

@@ -14,7 +14,7 @@ from .takes import Take
 
 LABELS = ["phr_urg_001", "phr_urg_003", "phr_urg_006", "other"]
 GLOSSES = {
-    "phr_urg_001": "TU NOMBRE QUÉ",
+    "phr_urg_001": "TU NOMBRE CUÁL",
     "phr_urg_003": "TÚ SENTIR CÓMO",
     "phr_urg_006": "TÚ FIEBRE TENER",
     "other": "OTRA-COSA",
