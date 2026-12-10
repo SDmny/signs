@@ -12,6 +12,7 @@ import { extractFromVideo, recordVideo } from "../../../pc-01-holistic/src/offli
 import type { Mode } from "../../../pc-01-holistic/src/report.ts";
 import { TakeRecorder, saveTake, takeMeta, type HolisticLike } from "../../../pc-01-holistic/src/take.ts";
 import { LAYER_NAMES } from "./dtw.ts";
+import { GLOSSES, LABELS } from "./labels.ts";
 import { loadModel, recognize, type Backend, type LoadedModel, type Recognition } from "./model.ts";
 import {
   buildReport,
@@ -116,10 +117,10 @@ let model: LoadedModel | null = null;
 let modelBase = "";
 let modelInfo: ModelInfo | null = null;
 
-const gloss = (label: string | null) => (label ? model?.manifest.glosses[label] ?? label : "libre");
+const gloss = (label: string | null) => (label ? model?.manifest.glosses[label] ?? GLOSSES[label] ?? label : "libre");
 
 function glosses(): Record<string, string> {
-  return model?.manifest.glosses ?? {};
+  return model?.manifest.glosses ?? GLOSSES;
 }
 
 /** ¿Existe el JSON? (Vite responde index.html a rutas que no existen, así que se mira el tipo). */
@@ -165,13 +166,11 @@ async function ensureModel(backend: Backend): Promise<LoadedModel> {
       (modelInfo.source === "sintético" ? " Es el de prueba: entrena el tuyo para practicar de verdad." : ""),
     "ok",
   );
-  fillSelects(m.labels);
   renderReport();
   return model;
 }
 
-function fillSelects(labels: string[]) {
-  if (el.entry.options.length > 0) return;
+function fillSelects(labels: readonly string[]) {
   for (const label of labels) {
     el.entry.add(new Option(`${gloss(label)} (${label})`, label));
     el.expected.add(new Option(gloss(label), label));
@@ -179,6 +178,8 @@ function fillSelects(labels: string[]) {
   el.expected.add(new Option("Libre (que adivine)", ""), 0);
   el.expected.value = labels[0];
 }
+
+fillSelects(LABELS);
 
 el.loadModel.addEventListener("click", async () => {
   el.loadModel.disabled = true;
@@ -202,6 +203,9 @@ let onDetections: ((r: HolisticLike, now: number) => void) | null = null;
 
 async function ensureCamera(): Promise<void> {
   if (stream) return;
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error("El navegador no deja usar la cámara aquí. Abre la página en http://localhost:5174 (no con la IP de la red).");
+  }
   // La normalización v1 de esta prueba supone 640 × 480 (ASPECT = 4/3 en features.ts).
   stream = await navigator.mediaDevices.getUserMedia({
     audio: false,
@@ -272,14 +276,14 @@ type DirPicker = (o?: { mode?: string; id?: string }) => Promise<DirHandle>;
 let folder: DirHandle | null = null;
 
 async function refreshCounts() {
-  if (!folder || !model) return;
+  if (!folder) return;
   const counts: Record<string, number> = {};
   for await (const f of folder.values()) {
-    const label = model.manifest.labels.find((l) => f.name.startsWith(`pc04-${l}-`));
+    const label = LABELS.find((l) => f.name.startsWith(`pc04-${l}-`));
     if (label && f.name.endsWith(".lsm.json.gz")) counts[label] = (counts[label] ?? 0) + 1;
   }
   el.counts.textContent =
-    `Carpeta "${folder.name}": ` + model.manifest.labels.map((l) => `${gloss(l)} ${counts[l] ?? 0}/20`).join(" · ");
+    `Carpeta "${folder.name}": ` + LABELS.map((l) => `${gloss(l)} ${counts[l] ?? 0}/20`).join(" · ");
 }
 
 el.folder.addEventListener("click", async () => {
@@ -291,12 +295,13 @@ el.folder.addEventListener("click", async () => {
   }
   try {
     folder = await picker({ mode: "readwrite", id: "pc04-tomas" });
-    await ensureModel(el.backend.value as Backend);
-    await refreshCounts();
-    el.record.disabled = false;
   } catch (err) {
-    say(el.recordStatus, `No se eligió carpeta: ${(err as Error).message}`, "bad");
+    if ((err as Error).name !== "AbortError") say(el.recordStatus, `No se pudo abrir la carpeta: ${(err as Error).message}`, "bad");
+    return;
   }
+  el.record.disabled = false;
+  say(el.recordStatus, `Carpeta lista: ${folder.name}. Ya puedes grabar.`, "ok");
+  await refreshCounts().catch((err) => console.error(err));
 });
 
 async function countdown(seconds: number) {
@@ -332,7 +337,6 @@ el.record.addEventListener("click", async () => {
   el.record.disabled = true;
   stopPractice();
   try {
-    await ensureModel(el.backend.value as Backend);
     await ensureCamera();
     say(el.recordStatus, "Cargando Holistic (el motor del Studio)...");
     await useEngine("holistic");
@@ -553,10 +557,10 @@ el.practice.addEventListener("click", async () => {
   }
   el.practice.disabled = true;
   try {
-    await ensureModel(el.backend.value as Backend);
     say(el.practiceStatus, "Abriendo la cámara y los modelos separados (cuerpo + manos, rostro cada 3)...");
     await ensureCamera();
     await useEngine("separados");
+    await ensureModel(el.backend.value as Backend);
     segmenter = new Segmenter({ drop: Number(el.drop.value) });
     liveTake.reset();
     onDetections = onPracticeFrame;
