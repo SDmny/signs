@@ -71,7 +71,7 @@ En la toma sintética de ¿Tienes fiebre? (prueba automática):
 | TÚ FIEBRE TENER (sí/no, arriba) | 0.06 | 0.10 |
 | Otra cosa | 0.19 | 0.01 |
 
-Es lo contrario de lo esperado: ¿Tienes fiebre? tiene las cejas "arriba" más bajas, y "otra cosa", las más altas. Las plantillas quedan con valores de 0.04 a 0.06, así que la regla de cejas casi nunca se activa. Causas posibles, a confirmar con SD: en FIEBRE la mano toca la frente y tapa las cejas; la expresión fue sutil; y los valores de MediaPipe son bajos y cambian de persona a persona. **AD-08 no se sostiene para las cejas tal como está.
+Es lo contrario de lo esperado: ¿Tienes fiebre? tiene las cejas "arriba" más bajas, y "otra cosa", las más altas. Las plantillas quedan con valores de 0.04 a 0.06, así que la regla de cejas casi nunca se activa. SD confirmó el 2026-12-12 que en FIEBRE la mano tapa las cejas; eso explica esa frase. Otras causas posibles: la expresión fue sutil; y los valores de MediaPipe son bajos y cambian de persona a persona. **AD-08 no se sostiene para las cejas tal como está.
 
 ## Hallazgos
 
@@ -82,7 +82,7 @@ Es lo contrario de lo esperado: ¿Tienes fiebre? tiene las cejas "arriba" más b
 5. **ONNX Runtime Web con WebGPU pesa.** El WebAssembly con soporte WebGPU pesa 29.5 MB (7 MB con gzip); el de solo WASM, 14.8 MB (3.8 MB con gzip). Con un modelo de 400 KB que tarda ~1 ms, WebGPU difícilmente se nota. Si la laptop de SD lo confirma, el Simulador debería usar el paquete solo WASM (`onnxruntime-web/wasm`) y cargarse una vez en caché (PWA).
 6. **Las cejas necesitan otra medida.** Ver la tabla de arriba. Propuesta: medir la distancia ceja-ojo con los puntos del rostro (FaceLandmarker ya los da) relativa a una calibración neutral de cada persona, al inicio de la sesión, y no el valor crudo del _blendshape_. Sin esto, OKR-6 (retroalimentación de cejas) está en riesgo.
 7. **Servir tomas `.gz`.** Un servidor que añade `Content-Encoding: gzip` hace que el navegador descomprima la toma antes de tiempo. El lector acepta ambos casos y Storage debe servirlas como `application/gzip`.
-8. **Peso real de las tomas (corrige la estimación del 2026-12-09).** Las tomas de 5 s a ~20 fps pesan unos 290 KB, el doble de los 148 KB de la toma de PC-01, que tenía menos cuadros. Si las frases y el vocabulario duran 5 s (1,470 tomas) y las letras y números unos 3 s (1,260), el total es ≈0.65 GB, más 0.1 a 0.25 GB de videos maestros: **0.75 a 0.9 GB de 1 GB**. Cabe, pero justo. Si hace falta, el delta en el tiempo de PC-03 ahorra ~30 %, o se pasa a R2 (AD-11).
+8. **Peso real de las tomas (corrige la estimación del 2026-12-09).** Las tomas de 5 s a ~20 fps pesan unos 290 KB, el doble de los 148 KB de la toma de PC-01, que tenía menos cuadros. Si las frases y el vocabulario duran 5 s (1,470 tomas) y las letras y números unos 3 s (1,260), el total es ≈0.65 GB, más 0.1 a 0.25 GB de videos maestros: **0.75 a 0.9 GB de 1 GB**. Cabe, pero justo. Si hace falta, el delta en el tiempo de PC-03 ahorra ~30 %, o se pasa a R2 (AD-11). SD decidió el 2026-12-12 dejarlo como está por ahora.
 
 ## Decisión
 
