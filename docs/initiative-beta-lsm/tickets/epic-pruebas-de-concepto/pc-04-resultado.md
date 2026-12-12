@@ -8,14 +8,29 @@ date: 2026-12-09
 
 Código: [`spikes/pc-04-onnx/`](../../../../spikes/pc-04-onnx/README.md). Ticket: [spike-pc-04-modelo-minimo-onnx.md](tickets/spike-pc-04-modelo-minimo-onnx.md).
 
-**Estado:** el camino completo funciona con datos sintéticos en la CI. Faltan las tomas de SD (3 frases y "otra cosa", 20 de cada una), el ensayo en vivo de 10 intentos y la medición con WebGPU en su laptop.
+**Estado:** el camino completo funciona con datos sintéticos en la CI y con las 80 tomas de SD (2026-12-12). Faltan el ensayo en vivo de 10 intentos y la medición con WASM y WebGPU en su laptop.
 
 ## Qué se construyó
 
 1. **Python (`ml/`):** lectura de tomas `.lsm.json.gz`, normalización v1 y rasgos f1 (381 por cuadro), remuestreo a 64 cuadros, aumentos (incluida la reducción a 10 fps con el rostro cada 3 cuadros, como en vivo), GRU bidireccional (≈99 mil parámetros, 394 KB en ONNX), exportación ONNX opset 17 con entrada `[1, 64, 381]`, plantillas por DBA (promedio alineado con DTW) en float16, umbrales por capa y manifiesto de modelo.
 2. **Navegador (`web/`):** los mismos rasgos y el mismo DTW en TypeScript, ONNX Runtime Web 1.31.1 (WASM y WebGPU), segmentación por pose neutra, y una página con tres partes: grabar tomas con la ruta del Studio (video y Holistic después), practicar en vivo con los modelos separados (~10 fps) y medir paridad y latencia.
 
-## Paridad
+## Con las tomas de SD (2026-12-12)
+
+80 tomas con la ruta del Studio (video + Holistic después): 20 de cada frase y 20 de "otra cosa". La frase 1 ya es "¿Cuál es tu nombre?" (TU NOMBRE CUÁL).
+
+| | Tomas | fps de la extracción | Tramo de la seña (mediana) | Peso medio |
+|---|---|---|---|---|
+| TU NOMBRE CUÁL | 20 | 10.2 | 3.8 s | 158 KB |
+| TÚ SENTIR CÓMO | 20 | 21.4 | 3.7 s | 315 KB |
+| TÚ FIEBRE TENER | 20 | 20.8 | 3.9 s | 292 KB |
+| Otra cosa | 20 | 18.4 | 4.2 s | 264 KB |
+
+- **Entrenamiento:** 64 tomas para entrenar y 16 para validar (las últimas 4 de cada clase). Exactitud de validación **16 de 16**, tanto simulando 10 fps como con la toma completa. Tardó 41 s en CPU.
+- **Paridad con las tomas de SD:** PyTorch frente a ONNX Runtime 1.2e-7. TypeScript + ONNX Runtime Web (WASM, en Node) frente a PyTorch 1.2e-7. DTW TypeScript frente a Python 1.1e-16. Clasificar y dar la retroalimentación tardó de 2 a 19 ms (la primera, más lenta, es el calentamiento).
+- **Cautela:** 16 de 16 con un solo señante y una sola sesión por frase dice poco. La frase 1 se grabó otro día y a 10 fps (las demás a ~20), así que el modelo podría separarla en parte por la sesión. La prueba de verdad son los 10 intentos en vivo.
+- **Segmentación:** en 49 de 80 tomas la seña empieza en el primer cuadro o acaba en el último, es decir, las manos no estaban abajo al empezar o al terminar los 5 s. Para entrenar no importa, porque la seña queda dentro. En vivo sí importa: el fin se detecta al bajar las manos. Conviene grabar con 6 s y ajustar la sensibilidad.
+
 
 | Comparación | Dónde | Diferencia máxima | Criterio |
 |---|---|---|---|
@@ -47,7 +62,16 @@ En la toma sintética de ¿Tienes fiebre? (prueba automática):
 - Quitar las cejas levantadas da el mensaje "Sube las cejas: es una pregunta de sí o no", pone el rostro en rojo y deja igual manos y trayectoria.
 - Aplanar la mano dominante pone la capa **manos** en rojo con "Revisa la forma de la mano".
 
-Pendiente comprobarlo con tomas reales de SD.
+**Con las tomas de SD, las cejas no se ven en los _blendshapes_.** Promedio durante la seña:
+
+| | Cejas arriba (browInnerUp + browOuterUp) | Cejas fruncidas (browDown) |
+|---|---|---|
+| TU NOMBRE CUÁL (qu, fruncidas) | 0.10 | 0.05 |
+| TÚ SENTIR CÓMO (qu, fruncidas) | 0.14 | 0.06 |
+| TÚ FIEBRE TENER (sí/no, arriba) | 0.06 | 0.10 |
+| Otra cosa | 0.19 | 0.01 |
+
+Es lo contrario de lo esperado: ¿Tienes fiebre? tiene las cejas "arriba" más bajas, y "otra cosa", las más altas. Las plantillas quedan con valores de 0.04 a 0.06, así que la regla de cejas casi nunca se activa. Causas posibles, a confirmar con SD: en FIEBRE la mano toca la frente y tapa las cejas; la expresión fue sutil; y los valores de MediaPipe son bajos y cambian de persona a persona. **AD-08 no se sostiene para las cejas tal como está.
 
 ## Hallazgos
 
@@ -56,15 +80,16 @@ Pendiente comprobarlo con tomas reales de SD.
 3. **La orientación de la cabeza no está en el formato de toma.** La arquitectura la menciona en la capa no manual, pero la toma solo guarda puntos y _blendshapes_. FaceLandmarker puede dar la matriz de transformación facial; agregarla sería un cambio MENOR del esquema. No bloquea la beta.
 4. **La normalización v1 necesita la relación de aspecto de la cámara.** Las coordenadas de MediaPipe van de 0 a 1 en ancho y en alto, así que en 640 × 480 una unidad horizontal no mide lo mismo que una vertical. La prueba fija 4:3; la v1 real debe leer el tamaño de la imagen de `capture.device` en la toma.
 5. **ONNX Runtime Web con WebGPU pesa.** El WebAssembly con soporte WebGPU pesa 29.5 MB (7 MB con gzip); el de solo WASM, 14.8 MB (3.8 MB con gzip). Con un modelo de 400 KB que tarda ~1 ms, WebGPU difícilmente se nota. Si la laptop de SD lo confirma, el Simulador debería usar el paquete solo WASM (`onnxruntime-web/wasm`) y cargarse una vez en caché (PWA).
-6. **Servir tomas `.gz`.** Un servidor que añade `Content-Encoding: gzip` hace que el navegador descomprima la toma antes de tiempo. El lector acepta ambos casos y Storage debe servirlas como `application/gzip`.
-7. **Las tomas reales pesan menos de lo calculado.** La toma real de 5 s de PC-01 pesó 148 KB (unos 20 fps). Con eso, las 2,730 tomas serían ≈0.4 GB en lugar de 1.25 GB: AD-11 tiene margen.
+6. **Las cejas necesitan otra medida.** Ver la tabla de arriba. Propuesta: medir la distancia ceja-ojo con los puntos del rostro (FaceLandmarker ya los da) relativa a una calibración neutral de cada persona, al inicio de la sesión, y no el valor crudo del _blendshape_. Sin esto, OKR-6 (retroalimentación de cejas) está en riesgo.
+7. **Servir tomas `.gz`.** Un servidor que añade `Content-Encoding: gzip` hace que el navegador descomprima la toma antes de tiempo. El lector acepta ambos casos y Storage debe servirlas como `application/gzip`.
+8. **Peso real de las tomas (corrige la estimación del 2026-12-09).** Las tomas de 5 s a ~20 fps pesan unos 290 KB, el doble de los 148 KB de la toma de PC-01, que tenía menos cuadros. Si las frases y el vocabulario duran 5 s (1,470 tomas) y las letras y números unos 3 s (1,260), el total es ≈0.65 GB, más 0.1 a 0.25 GB de videos maestros: **0.75 a 0.9 GB de 1 GB**. Cabe, pero justo. Si hace falta, el delta en el tiempo de PC-03 ahorra ~30 %, o se pasa a R2 (AD-11).
 
 ## Decisión
 
 Propuesta preliminar, a confirmar con las mediciones de SD:
 
 - **AD-07 se sostiene** si la laptop de SD da paridad < 1e-4 y menos de 500 ms. Con WASM ya va sobrado en la CI (≈4 ms); WebGPU queda opcional.
-- **AD-08 se sostiene** con la regla de cejas explícita, con "reconocida con corrección" cuando el clasificador acepta pero fallan las cejas, y con la orientación de la cabeza como pendiente del esquema.
+- **AD-08 se sostiene para manos y trayectoria, pero no para las cejas:** con tomas reales, los _blendshapes_ de cejas no distinguen sí/no de qu. Se propone medir la distancia ceja-ojo con calibración por persona (hallazgo 6). La orientación de la cabeza queda pendiente del esquema.
 - **NFR3:** el fin de la seña se detecta tras 0.5 s con las manos abajo; el cómputo agrega milisegundos, así que la respuesta llega ≈0.5 s después de bajar las manos. Si se siente lento, bajar `endHoldMs` a 0.3 s.
 
 ## Aprobación
