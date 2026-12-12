@@ -58,7 +58,7 @@ export const DEFAULT_DECODER: DecoderOptions = {
   shapeHold: 0.6,
   stillSpeed: 2,
   stillMs: 120,
-  noneScale: 0.3,
+  noneScale: 0.1,
   requireStill: false,
   shapeStillSpeed: Infinity,
   settleMs: 200,
@@ -112,7 +112,7 @@ export class Decoder {
   push(frame: HandFrame): Token | null {
     const o = this.opts;
     this.frames.push(frame);
-    while (this.frames.length > 2 && frame.t - this.frames[0].t > o.window.windowMs * 2) this.frames.shift();
+    while (this.frames.length > 2 && frame.t - this.frames[0].t > Math.max(1000, o.window.windowMs * 2)) this.frames.shift();
 
     if (!frame.lm) {
       if (frame.t - this.lastSeen >= o.resetMs) {
@@ -178,13 +178,23 @@ export class Decoder {
     // (si la persona ya empezó a arrastrar cuando la letra se acepta, el arrastre cuenta igual).
     // En las letras con movimiento (J, Z...) el ancla espera a que la mano se detenga después del
     // trazo: si se tomara un punto quieto de antes del trazo, el trazo mismo contaría como arrastre.
-    const still = MOVING_LETTERS.has(token.label)
-      ? undefined
-      : this.stillFrames.findLast((f) => shapeDistance(f.lm, frame.lm!) <= this.opts.shapeHold);
-    const anchorX = still ? still.x : null;
+    // Si la mano nunca estuvo quieta (seña rápida a 10 fps: el arrastre cabe en 1 o 2 cuadros),
+    // el ancla es el primer cuadro reciente con la misma forma.
+    const same = (lm: number[]) => shapeDistance(lm, frame.lm!) <= this.opts.shapeHold;
+    let anchorX: number | null = null;
+    if (!MOVING_LETTERS.has(token.label)) {
+      const still = this.stillFrames.findLast((f) => same(f.lm));
+      const first = this.frames.find((f) => f.lm && f.t >= this.appearedAt && same(f.lm));
+      anchorX = still ? still.x : first ? wrist(first.lm!)[0] : null;
+    }
     token.anchored = anchorX !== null;
     this.last = { token, lm: frame.lm!, palm, anchorX };
     this.separated = false;
+    // El arrastre pudo terminar antes de aceptar la letra: se mide ya.
+    if (anchorX !== null) {
+      token.maxLateral = Math.abs(wrist(frame.lm!)[0] - anchorX) / palm;
+      token.double = token.maxLateral >= this.opts.doubleThreshold;
+    }
     return token;
   }
 

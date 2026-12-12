@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   counts,
+  DEFAULT_EXAMPLES,
   emptyDataset,
   examples,
   examplesFromSegment,
@@ -97,4 +98,19 @@ test("el archivo .pc06.json.gz se vuelve a leer con error menor a 1e-4", async (
 test("counts cuenta repeticiones por entrada y ronda", () => {
   const c = counts(synthDataset(3, ENTRIES.slice(0, 2)));
   assert.deepEqual(c.get("A"), [3, 3]);
+});
+
+test("girar la mano mantiene la muñeca, la distancia y z; los giros multiplican las ventanas", async () => {
+  const { rotateHand, rotateSegment } = await import("./dataset.ts");
+  const lm = [0.5, 0.5, 0, 0.6, 0.5, 0.01, 0.5, 0.4, -0.02];
+  const r = rotateHand(lm, Math.PI / 2);
+  assert.deepEqual(r.slice(0, 3), [0.5, 0.5, 0]);
+  assert.ok(Math.abs(r[3] - 0.5) < 1e-12 && Math.abs(r[4] - 0.6) < 1e-12);
+  assert.equal(r[5], 0.01);
+  const seg = synthSegment(entryById("A")!, 1, 3);
+  const rotated = rotateSegment({ ...seg, frames: [...seg.frames, { t: 99999, lm: null }] }, 0.1);
+  assert.equal(rotated.frames.at(-1)!.lm, null);
+  const plain = examples([seg], { ...DEFAULT_EXAMPLES, rotations: [], splices: 0 }).length;
+  const more = examples([seg], { ...DEFAULT_EXAMPLES, splices: 0 }).length;
+  assert.equal(more, plain * 3);
 });

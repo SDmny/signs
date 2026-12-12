@@ -156,7 +156,7 @@ export interface TrainOptions {
   onEpoch?: (epoch: number, loss: number) => void | Promise<void>;
 }
 
-export const DEFAULT_TRAIN: TrainOptions = { hidden: 64, epochs: 40, batch: 32, lr: 0.002, l2: 1e-4, seed: 7 };
+export const DEFAULT_TRAIN: TrainOptions = { hidden: 64, epochs: 25, batch: 32, lr: 0.002, l2: 1e-4, seed: 7 };
 
 /** Parámetros y momentos de Adam de un arreglo de pesos. */
 class AdamSlot {

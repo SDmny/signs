@@ -1,6 +1,6 @@
 # PC-06 · Resultado: deletreo y números en el navegador
 
-Estado: **en curso** (2026-12-09; ronda 1 de SD grabada y ajustes afinados). Prototipo en [`spikes/pc-06-deletreo/`](../../../../spikes/pc-06-deletreo/). Falta que SD grabe las ráfagas y haga los intentos en vivo; las secciones "Mediciones" y "Decisión" se llenan con su reporte.
+Estado: **en curso** (2026-12-12; rondas 1 y 2 de SD grabadas; faltan los intentos en vivo con los ajustes nuevos). Prototipo en [`spikes/pc-06-deletreo/`](../../../../spikes/pc-06-deletreo/). Falta que SD grabe las ráfagas y haga los intentos en vivo; las secciones "Mediciones" y "Decisión" se llenan con su reporte.
 
 ## Qué se construyó
 
@@ -49,7 +49,32 @@ Qué falló con los ajustes iniciales y qué se cambió (`spikes/pc-06-deletreo/
 3. **Letras falsas al subir la mano** (7 antes de 12, 8 antes de 13): nada se acepta en los primeros **0.2 s** después de que aparece la mano.
 4. **Dobles.** El arrastre de SD mide 1.2 a 2.4 palmas y una letra sencilla se mueve hasta 0.55 (p95): umbral de **0.8** palmas. El ancla del arrastre ahora es el último punto quieto con la misma forma en el último segundo (antes, si la letra se aceptaba ya arrastrando, el arrastre no contaba), y en J, Z... espera a que termine el trazo.
 
-Pendiente: NN no se detecta (3 de 3 fallan), revisar con la ronda 2; ronda 2 y los intentos en vivo con los ajustes nuevos (nombre ×10, edad en sus dos formas ×10, doble no grabada, palabra con movimiento).
+### Ronda 2 de SD (2026-12-12): otra sesión
+
+1,012 repeticiones nuevas. Cambió la forma de señar: repeticiones más cortas (0.9 s de mediana contra 1.2 s), mano más cerca de la cámara (palma 0.16 contra 0.12 del alto de imagen) y el detector a **10 a 11 fps** (contra 15). Es justo lo que mide una segunda sesión: si el modelo generaliza.
+
+Entrenando con una ronda y evaluando con la otra (lo honesto):
+
+| Medida | Ronda 1 → 2, ajustes del día 9 (reporte de SD) | Ronda 1 → 2, ajustes nuevos | Ronda 2 → 1, ajustes nuevos |
+|---|---|---|---|
+| Por repetición, letras | 75 % | 82 % | 89 % |
+| Por repetición, números | 76 % | 73 % | 88 % |
+| Punta a punta, letras | 65 % | 75 % | 70 % |
+| Punta a punta, dobles | 28 % | 49 % | 68 % |
+| Punta a punta, números | 62 % | 59 % | 72 % |
+| Palabras armadas | 0 de 60 (39 % de letras) | 0 de 60 (46 %) | 11 de 60 (74 %) |
+
+Confusiones de la ronda 2 (ajustes del día 9): U → R (8), S → A (7), I → Y (6), N ↔ Ñ (11), O → F (6), V → U (6), Z → R/U (11); números 8 → 13 (10), 12 → 13 (8), 20 → 70 (7), 17 ↔ 18 (9). Son pares de forma parecida; las de movimiento (Ñ, Z, 10, 12) además dependen de la velocidad.
+
+Cambios tras la ronda 2:
+
+1. **Aumento de datos con giros** de ±0.15 rad (≈ 9°) alrededor de la muñeca: letras por repetición 75 % → 82-84 %. La inclinación de la mano cambia de una sesión a otra y la forma normalizada no la corrige (a propósito: en LSM la orientación distingue letras).
+2. **Doble con seña rápida:** a 10 fps el arrastre cabe en 1 o 2 cuadros y la letra se aceptaba ya arrastrada, sin ancla. Ahora el ancla puede ser el primer cuadro reciente con la misma forma, y el arrastre se mide en el momento de aceptar: dobles 28 % → 49-68 %.
+3. Probabilidad de "nada" × 0.1 al decidir (antes 0.3); 25 épocas (antes 40) para que entrenar con giros no tarde el triple.
+
+Lo que no se resolvió: las palabras armadas con la ronda 2 casi no salen, porque cada letra queda con 0.3 s y 3 cuadros a 10 fps. Si la persona deletrea así de rápido, el decodificador necesita más cuadros por segundo o letras sostenidas un poco más. Esto se decide con los intentos en vivo.
+
+Pendiente: los intentos en vivo con el modelo entrenado con las dos rondas (el reporte del 12 trae los 4 intentos del día 9): nombre ×10, edad en sus dos formas ×10, una doble no grabada y una palabra con movimiento.
 
 ## Decisión (propuesta preliminar, se confirma con las mediciones)
 
