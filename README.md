@@ -28,15 +28,14 @@ Solo se guardan coordenadas de landmarks (`.lsm.json.gz`), nunca video. Cada tom
 
 ## Empezar
 
+La app de la beta vive en [`apps/web`](apps/web/README.md). Hoy funciona con datos de ejemplo, sin Supabase ni modelo:
+
 ```bash
 git clone https://github.com/SDmny/signs.git
-cd signs
+cd signs/apps/web
 npm install
-cp .env.example .env.local   # llaves de Supabase
-npm run dev
+npm run dev        # abre http://localhost:3000
 ```
-
-> El código de la app aún no está en el repo; estos pasos aplicarán al crear la Historia 1.1.
 
 ## Metodología
 

@@ -1,0 +1,144 @@
+/**
+ * Reglas de estado de una toma. Copian las funciones SQL de la arquitectura
+ * (submit_sample, author_validate_sample, review_sample, arbitrate_sample,
+ * revoke_consent) para que la demo se comporte igual que la base real.
+ *
+ * Son funciones puras: reciben datos y devuelven el resultado o un error en
+ * español, sin tocar el almacenamiento. Así se prueban sin navegador.
+ */
+import type { Consent, Decision, Review, Role, Sample, SampleState } from "./types.ts";
+
+export const STATE_LABEL: Record<SampleState, string> = {
+  borrador: "Borrador",
+  en_revision: "En revisión",
+  arbitraje: "Arbitraje",
+  validado: "Validado",
+  validado_autor: "Validado por el autor",
+  rechazado: "Rechazado",
+  retirado: "Retirado",
+};
+
+export const STATE_HELP: Record<SampleState, string> = {
+  borrador: "Solo la ve quien la grabó. Se queda en su dispositivo hasta enviarla.",
+  en_revision: "Espera la revisión de un intérprete y de una persona sorda.",
+  arbitraje: "Las dos revisiones no coinciden; decide el Curador.",
+  validado: "Aprobada por intérprete y persona sorda. Puede entrar a un paquete.",
+  validado_autor: "Beta: el autor la revisó. Puede entrar a un paquete beta, no a uno real.",
+  rechazado: "No entra a ningún paquete. Se borra de Storage.",
+  retirado: "Se revocó el consentimiento. No entra a nuevos paquetes.",
+};
+
+/** Calidad mínima para enviar una toma (PRD: verificación previa y métricas). */
+export const MIN_QUALITY = { fps: 20, hand: 0.8, face: 0.8 } as const;
+
+export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
+
+const ok = <T>(value: T): Result<T> => ({ ok: true, value });
+const fail = <T>(error: string): Result<T> => ({ ok: false, error });
+
+export function consentIsValid(consent: Consent | undefined): boolean {
+  return consent !== undefined && consent.revokedAt === null && consent.scopes.entrenamiento;
+}
+
+/** Problemas de calidad que impiden enviar la toma, en texto para la persona. */
+export function qualityProblems(sample: Sample, dominantHand: "derecha" | "izquierda"): string[] {
+  const q = sample.quality;
+  const problems: string[] = [];
+  if (q.fps < MIN_QUALITY.fps) problems.push(`Pocos cuadros por segundo (${q.fps.toFixed(0)} de ${MIN_QUALITY.fps}).`);
+  const dominant = dominantHand === "derecha" ? q.rightHand : q.leftHand;
+  if (dominant < MIN_QUALITY.hand) problems.push(`La mano dominante se perdió en ${pct(1 - dominant)} de los cuadros.`);
+  if (q.face < MIN_QUALITY.face) problems.push(`El rostro se perdió en ${pct(1 - q.face)} de los cuadros.`);
+  return problems;
+}
+
+function pct(x: number): string {
+  return `${Math.round(x * 100)} %`;
+}
+
+/**
+ * Borrador → En revisión, o → Validado por el autor si la toma es de la beta.
+ * Exige consentimiento vigente y calidad mínima.
+ */
+export function submitSample(
+  sample: Sample,
+  consent: Consent | undefined,
+  dominantHand: "derecha" | "izquierda",
+): Result<SampleState> {
+  if (sample.state !== "borrador") return fail("Solo se envían tomas en borrador.");
+  if (!consentIsValid(consent)) return fail("Necesitas un consentimiento vigente con el alcance de entrenamiento.");
+  const problems = qualityProblems(sample, dominantHand);
+  if (problems.length > 0) return fail(problems.join(" "));
+  return ok(sample.provenance === "beta" ? "validado_autor" : "en_revision");
+}
+
+const REVIEWER_ROLE: Partial<Record<Role, Review["reviewerType"]>> = {
+  interpreter_validator: "interprete",
+  deaf_validator: "sordo",
+};
+
+export function reviewerTypeFor(role: Role): Review["reviewerType"] | undefined {
+  return REVIEWER_ROLE[role];
+}
+
+/**
+ * Guarda una revisión y decide el estado:
+ * - una aprobación de cada tipo → Validado
+ * - dos rechazos → Rechazado
+ * - una aprueba y otra rechaza → Arbitraje
+ * - con una sola revisión la toma sigue En revisión.
+ */
+export function reviewSample(
+  sample: Sample,
+  existing: readonly Review[],
+  reviewerId: string,
+  reviewerRole: Role,
+): Result<{ reviewerType: Review["reviewerType"]; nextState: (decision: Decision) => SampleState }> {
+  const reviewerType = reviewerTypeFor(reviewerRole);
+  if (!reviewerType) return fail("Solo intérpretes validadores y validadores sordos revisan tomas.");
+  if (sample.state !== "en_revision") return fail("Esta toma no está en revisión.");
+  if (sample.signerId === reviewerId) return fail("No puedes revisar tus propias tomas.");
+  const mine = existing.filter((r) => r.sampleId === sample.id);
+  if (mine.some((r) => r.reviewerId === reviewerId)) return fail("Ya revisaste esta toma.");
+  if (mine.some((r) => r.reviewerType === reviewerType)) return fail("Esta toma ya tiene la revisión de ese tipo.");
+
+  const other = mine.find((r) => r.reviewerType !== reviewerType);
+  return ok({
+    reviewerType,
+    nextState: (decision: Decision): SampleState => {
+      if (!other) return "en_revision";
+      if (other.decision !== decision) return "arbitraje";
+      return decision === "aprobar" ? "validado" : "rechazado";
+    },
+  });
+}
+
+export function arbitrateSample(sample: Sample, role: Role, decision: Decision): Result<SampleState> {
+  if (role !== "curator" && role !== "admin") return fail("Solo el Curador arbitra.");
+  if (sample.state !== "arbitraje") return fail("Esta toma no está en arbitraje.");
+  return ok(decision === "aprobar" ? "validado" : "rechazado");
+}
+
+/** Al revocar un consentimiento, todas sus tomas pasan a Retirado. */
+export function samplesToRetire(samples: readonly Sample[], consentId: string): string[] {
+  return samples.filter((s) => s.consentId === consentId && s.state !== "retirado").map((s) => s.id);
+}
+
+/** Tomas que pueden entrar a un paquete: nunca demo, y según si el paquete es beta o real. */
+export function eligibleForPackage(sample: Sample, kind: "beta" | "real"): boolean {
+  if (sample.provenance === "demo") return false;
+  if (kind === "beta") return sample.state === "validado_autor" || sample.state === "validado";
+  return sample.state === "validado" && sample.provenance === "real";
+}
+
+/** Siguiente versión semver beta: 0.1.0-beta → 0.1.1-beta, o 0.0.1-beta si no hay. */
+export function nextBetaVersion(versions: readonly string[], bump: "minor" | "patch" = "patch"): string {
+  const parsed = versions
+    .map((v) => /^(\d+)\.(\d+)\.(\d+)/.exec(v))
+    .filter((m): m is RegExpExecArray => m !== null)
+    .map((m) => [Number(m[1]), Number(m[2]), Number(m[3])] as const)
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+  const last = parsed.at(-1);
+  if (!last) return bump === "minor" ? "0.1.0-beta" : "0.0.1-beta";
+  const [major, minor, patch] = last;
+  return bump === "minor" ? `${major}.${minor + 1}.0-beta` : `${major}.${minor}.${patch + 1}-beta`;
+}
