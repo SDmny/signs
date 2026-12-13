@@ -108,4 +108,4 @@ Propuesta con las mediciones de SD (2026-12-12):
 
 ## Aprobación
 
-Pendiente: SD confirma la decisión en el PR.
+SD aprobó la decisión el 2026-12-12 en el hilo del proyecto: AD-07 solo con WASM, AD-08 con umbrales para el modo en vivo y medida ceja-ojo para las cejas, y más tomas de "otra cosa".
