@@ -49,7 +49,7 @@ jobs:
           --test-coverage-exclude='**/*.test.ts'
           --test-reporter=spec --test-reporter-destination=stdout
           --test-reporter=lcov --test-reporter-destination=lcov.info
-          'spikes/**/*.test.ts'
+          'spikes/**/*.test.ts' 'apps/web/lib/**/*.test.ts'
 
       - name: Pruebas de Python (pytest) con cobertura
         run: python -m pytest spikes --cov=spikes --cov-report=xml:coverage.xml --cov-report=term

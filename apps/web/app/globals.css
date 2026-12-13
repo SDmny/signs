@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
+  /* Colores fijos por capa en toda la app (PRD: íconos y colores consistentes). */
+  --color-manos: #d97706;
+  --color-cuerpo: #0284c7;
+  --color-rostro: #c026d3;
+}
+
+html {
+  /* Texto mínimo de 16 px (PRD, accesibilidad). */
+  font-size: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
