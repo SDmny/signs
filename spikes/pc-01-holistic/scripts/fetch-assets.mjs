@@ -6,7 +6,8 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+// PC-04 reutiliza este script con ASSETS_ROOT apuntando a su propia carpeta.
+const root = process.env.ASSETS_ROOT ?? join(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "public", "mediapipe");
 
 // Modelos float16 versión 1 de MediaPipe, con su huella sha256.

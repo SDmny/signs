@@ -1,0 +1,4 @@
+# Tus tomas y tu modelo no van al repositorio (es público).
+data/
+ml/**/__pycache__/
+ml/.venv/
