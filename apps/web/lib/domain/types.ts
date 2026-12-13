@@ -1,0 +1,194 @@
+/**
+ * Tipos del dominio de la beta. Siguen las tablas de la arquitectura
+ * (docs/initiative-beta-lsm/arch-spine-beta-lsm, "Tablas") para que, cuando la
+ * Historia 1.1 conecte Supabase, las pantallas no cambien: solo la fuente de datos.
+ *
+ * Solo tipos y uniones de texto (sin enum) para que Node pueda correr las pruebas
+ * quitando los tipos, sin compilar.
+ */
+
+export type Role =
+  | "admin"
+  | "curator"
+  | "interpreter_validator"
+  | "deaf_validator"
+  | "contributor"
+  | "student";
+
+export type SampleState =
+  | "borrador"
+  | "en_revision"
+  | "arbitraje"
+  | "validado"
+  | "validado_autor"
+  | "rechazado"
+  | "retirado";
+
+export type Provenance = "beta" | "demo" | "real";
+
+export type EntryKind = "phrase" | "sign";
+
+/** Rasgo no manual que una frase exige (cejas, cabeza, boca). */
+export type NonManual = "pregunta_qu" | "pregunta_si_no" | "negacion" | "intensidad";
+
+export type AnswerType =
+  | "deletreo"
+  | "numero"
+  | "si_no"
+  | "sentimiento"
+  | "parte_cuerpo"
+  | "tiempo"
+  | "comida";
+
+export type SignerProfile = "sordo" | "interprete" | "aprendiz" | "autor_beta";
+
+export interface Profile {
+  id: string;
+  displayName: string;
+  role: Role;
+  signerProfile: SignerProfile;
+  region: string;
+  dominantHand: "derecha" | "izquierda";
+  isDemo: boolean;
+  /** Correo ficticio de la cuenta de demostración (nunca uno real). */
+  email: string;
+  active: boolean;
+}
+
+export interface Package {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  /** Perfiles del simulador a los que aplica. */
+  studentProfiles: StudentProfile[];
+}
+
+export interface Entry {
+  id: string;
+  kind: EntryKind;
+  packageId: string;
+  /** Glosa en mayúsculas, como se seña. */
+  gloss: string;
+  spanish: string;
+  category: string;
+  nonManual: NonManual[];
+  answerType?: AnswerType;
+  notes: string;
+  /** Señas sueltas que componen la frase, en orden (entry_signs). */
+  signIds: string[];
+  /** Tomas que se piden por entrada. */
+  targetTakes: number;
+}
+
+export interface Variant {
+  id: string;
+  entryId: string;
+  region: string;
+  /** Ruta del video maestro en Storage; null si aún no se graba. */
+  masterVideo: string | null;
+}
+
+export interface QualityMetrics {
+  fps: number;
+  /** Fracción de cuadros con cada mano detectada (0 a 1). */
+  leftHand: number;
+  rightHand: number;
+  face: number;
+  durationMs: number;
+  sizeKb: number;
+}
+
+export interface Sample {
+  id: string;
+  entryId: string;
+  variantId: string;
+  signerId: string;
+  consentId: string;
+  provenance: Provenance;
+  state: SampleState;
+  createdAt: string;
+  quality: QualityMetrics;
+  path: string;
+  sha256: string;
+  /** Recorte en ms dentro de la toma; null si no se ha recortado. */
+  trim: { startMs: number; endMs: number } | null;
+}
+
+export type RubricDimension = "configuracion" | "movimiento" | "ubicacion" | "no_manual" | "naturalidad";
+
+export type ReviewerType = "interprete" | "sordo";
+export type Decision = "aprobar" | "rechazar";
+
+export interface Review {
+  id: string;
+  sampleId: string;
+  reviewerId: string;
+  reviewerType: ReviewerType;
+  scores: Record<RubricDimension, number>;
+  decision: Decision;
+  comment: string;
+  createdAt: string;
+}
+
+export interface ConsentScopes {
+  entrenamiento: boolean;
+  publicacion_abierta: boolean;
+  uso_comercial: boolean;
+  video: boolean;
+}
+
+export interface Consent {
+  id: string;
+  profileId: string;
+  textVersion: string;
+  scopes: ConsentScopes;
+  signedAt: string;
+  revokedAt: string | null;
+}
+
+export interface PackageVersion {
+  id: string;
+  packageId: string;
+  version: string;
+  normVersion: number;
+  notes: string;
+  publishedBy: string;
+  publishedAt: string;
+  sampleIds: string[];
+  manifestSha256: string;
+}
+
+export interface AuditEvent {
+  id: string;
+  actorId: string;
+  action: string;
+  entity: string;
+  detail: string;
+  at: string;
+}
+
+export type StudentProfile = "paramedico" | "recepcion" | "trabajo_social";
+
+/** Turno de un diálogo del simulador. */
+export interface DialogTurn {
+  id: string;
+  /** Frase que el instructor seña (entrada del catálogo). */
+  promptEntryId: string;
+  /** Lo que el instructor "dice" en subtítulo. */
+  subtitle: string;
+  /** Qué se acepta como respuesta. */
+  answer: AnswerType | { entries: string[] };
+  /** Indicación corta para el estudiante. */
+  hint: string;
+  next: string | null;
+}
+
+export interface Dialog {
+  id: string;
+  packageId: string;
+  title: string;
+  description: string;
+  profiles: StudentProfile[];
+  turns: DialogTurn[];
+}

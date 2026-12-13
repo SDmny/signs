@@ -43,7 +43,7 @@ jobs:
           --test-coverage-exclude='**/*.test.ts'
           --test-reporter=spec --test-reporter-destination=stdout
           --test-reporter=lcov --test-reporter-destination=lcov.info
-          'spikes/**/*.test.ts'
+          'spikes/**/*.test.ts' 'apps/web/lib/**/*.test.ts'
 
       - name: Pruebas de Python (pytest) con cobertura
         run: python -m pytest spikes --cov=spikes --cov-report=xml:coverage.xml --cov-report=term
@@ -129,6 +129,42 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Prueba de humo con cámara simulada
+        run: npm run smoke
+
+  # App de la beta (apps/web): revisa estilo y tipos, compila Next.js y recorre los
+  # flujos principales en Chromium con cámara simulada (grabar, doble revisión,
+  # arbitraje, diálogo del simulador y una tarjeta de vocabulario).
+  web:
+    name: App web · lint, tipos, build y humo en Chromium
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Instalar dependencias (versiones fijas en package-lock.json)
+        run: npm ci
+
+      - name: Revisar estilo (ESLint)
+        run: npm run lint
+
+      - name: Revisar tipos (tsc)
+        run: npm run typecheck
+
+      - name: Compilar la app (next build)
+        run: npm run build
+
+      - name: Instalar Chromium para Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Prueba de humo de los flujos principales
         run: npm run smoke
 
   # PC-05: levanta Supabase local (Postgres, Auth, API y Mailpit en Docker) y prueba
