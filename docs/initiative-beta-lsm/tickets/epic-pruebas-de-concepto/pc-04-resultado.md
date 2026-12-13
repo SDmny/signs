@@ -39,7 +39,7 @@ Código: [`spikes/pc-04-onnx/`](../../../../spikes/pc-04-onnx/README.md). Ticket
 | PyTorch frente a ONNX Runtime Web, WASM, desde el archivo de toma | Node (CI) | < 1e-4 (prueba) | 1e-4 |
 | PyTorch frente a ONNX Runtime Web, WASM | Chromium sin pantalla (CI) | 1.2e-7 · 10/10 misma clase | 1e-4 |
 | Distancias DTW por capa, Python frente a TypeScript | Chromium (CI) | 1.1e-16 | 1e-4 |
-| PyTorch frente a ONNX Runtime Web, WASM y WebGPU, modelo de SD | Laptop de SD | pendiente | 1e-4 |
+| PyTorch frente a ONNX Runtime Web, WASM y WebGPU, modelo de SD | Laptop de SD (Chrome 159, Intel UHD) | 1.2e-7 en los dos · DTW 1.1e-16 · 10/10 misma clase | 1e-4 |
 
 ## Latencia
 
@@ -48,12 +48,23 @@ Rasgos + clasificación + DTW, después de que la seña termina (la regla de 0.5
 | Equipo | Backend | Rasgos | ONNX | DTW | Total p50 | Total p95 |
 |---|---|---|---|---|---|---|
 | Chromium de la CI (4 hilos, sin GPU) | WASM | 0.4 ms | 0.9 ms | 2.4 ms | 3.8 ms | 8.6 ms |
-| Laptop de SD | WASM | pendiente | | | | |
-| Laptop de SD | WebGPU | pendiente | | | | |
+| Laptop de SD (8 hilos, Intel UHD) | WASM | 0.5 ms | 1.4 ms | 4.0 ms | 5.7 ms | 17.9 ms |
+| Laptop de SD (8 hilos, Intel UHD) | WebGPU | 0.3 ms | 18.1 ms | 2.7 ms | 21.3 ms | 130.2 ms |
+
+En la laptop de SD, WebGPU es **más lento** que WASM: con un modelo tan pequeño, mandar los datos a la GPU y traerlos de vuelta cuesta más que el cálculo.
 
 ## Reconocimiento en vivo
 
-Pendiente: 10 intentos de SD con su modelo (criterio: 8 de 10). Con datos sintéticos el modelo acierta 16 de 16 tomas de validación simulando 10 fps.
+SD, 2026-12-12, en su laptop con modelos separados (6.9 a 9.0 fps): **7 de 8** intentos.
+
+| Frase | Reconocidas | Probabilidad |
+|---|---|---|
+| TU NOMBRE CUÁL | 2 de 2 | 0.98 · 1.00 |
+| TÚ SENTIR CÓMO | 3 de 3 | 0.67 · 0.99 · 0.85 |
+| TÚ FIEBRE TENER | 2 de 2 | 1.00 · 1.00 |
+| Otra cosa | 0 de 1 (la tomó como FIEBRE, 0.87) | |
+
+Las tres frases: 7 de 7. El error es aceptar una seña que no era ninguna de ellas. Fueron 8 intentos en lugar de 10; el criterio de 8 de 10 (80 %) se cumple en proporción (88 %), con pocas muestras. El tiempo después de bajar las manos fue de 33 a 94 ms (el primero, 512 ms, es el calentamiento).
 
 ## Retroalimentación (AD-08)
 
@@ -83,13 +94,16 @@ Es lo contrario de lo esperado: ¿Tienes fiebre? tiene las cejas "arriba" más b
 6. **Las cejas necesitan otra medida.** Ver la tabla de arriba. Propuesta: medir la distancia ceja-ojo con los puntos del rostro (FaceLandmarker ya los da) relativa a una calibración neutral de cada persona, al inicio de la sesión, y no el valor crudo del _blendshape_. Sin esto, OKR-6 (retroalimentación de cejas) está en riesgo.
 7. **Servir tomas `.gz`.** Un servidor que añade `Content-Encoding: gzip` hace que el navegador descomprima la toma antes de tiempo. El lector acepta ambos casos y Storage debe servirlas como `application/gzip`.
 8. **Peso real de las tomas (corrige la estimación del 2026-12-09).** Las tomas de 5 s a ~20 fps pesan unos 290 KB, el doble de los 148 KB de la toma de PC-01, que tenía menos cuadros. Si las frases y el vocabulario duran 5 s (1,470 tomas) y las letras y números unos 3 s (1,260), el total es ≈0.65 GB, más 0.1 a 0.25 GB de videos maestros: **0.75 a 0.9 GB de 1 GB**. Cabe, pero justo. Si hace falta, el delta en el tiempo de PC-03 ahorra ~30 %, o se pasa a R2 (AD-11). SD decidió el 2026-12-12 dejarlo como está por ahora.
+9. **En vivo, la retroalimentación sale roja casi siempre, aunque la frase sea correcta.** Rostro en rojo en 6 de 7 aciertos; manos en rojo en 4. Los umbrales verde/amarillo se calcularon con las tomas grabadas (Holistic a ~20 fps, rostro en cada cuadro), y en vivo el rostro se calcula cada 3 cuadros a ~8 fps. Propuesta: calcular plantillas y umbrales con las tomas pasadas por la simulación en vivo (10 fps, rostro cada 3 cuadros) o con intentos en vivo, y mostrar la capa rostro solo junto con la regla de cejas.
+10. **"Otra cosa" es la clase débil.** Con 20 tomas de "otra cosa" el modelo no aprende todo lo que *no* es una frase. Para la beta: más tomas variadas de "otra cosa" (señas sueltas, gestos, rascarse, acomodarse) y subir `minProb` a ~0.9 si hace falta. En el Simulador el estudiante sabe qué frase intenta, así que un falso positivo se puede comparar con la frase esperada.
 
 ## Decisión
 
-Propuesta preliminar, a confirmar con las mediciones de SD:
+Propuesta con las mediciones de SD (2026-12-12):
 
-- **AD-07 se sostiene** si la laptop de SD da paridad < 1e-4 y menos de 500 ms. Con WASM ya va sobrado en la CI (≈4 ms); WebGPU queda opcional.
-- **AD-08 se sostiene para manos y trayectoria, pero no para las cejas:** con tomas reales, los _blendshapes_ de cejas no distinguen sí/no de qu. Se propone medir la distancia ceja-ojo con calibración por persona (hallazgo 6). La orientación de la cabeza queda pendiente del esquema.
+- **AD-07 se sostiene, solo con WASM.** Paridad 1.2e-7 y 5.7 ms p50 en la laptop de SD (el límite era 500 ms). WebGPU es 4 veces más lento y su paquete pesa el doble, así que el Simulador usa `onnxruntime-web/wasm`.
+- **El clasificador sirve para la beta** (7 de 7 frases en vivo), con más tomas de "otra cosa" (hallazgo 10).
+- **AD-08 se sostiene para manos y trayectoria (con umbrales calibrados para el modo en vivo, hallazgo 9), pero no para las cejas:** con tomas reales, los _blendshapes_ de cejas no distinguen sí/no de qu. Se propone medir la distancia ceja-ojo con calibración por persona (hallazgo 6). La orientación de la cabeza queda pendiente del esquema.
 - **NFR3:** el fin de la seña se detecta tras 0.5 s con las manos abajo; el cómputo agrega milisegundos, así que la respuesta llega ≈0.5 s después de bajar las manos. Si se siente lento, bajar `endHoldMs` a 0.3 s.
 
 ## Aprobación
