@@ -1,0 +1,18 @@
+{
+  "name": "@signs/schema",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tipos TypeScript y JSON Schema 1.1.0 de la toma, el manifiesto de paquete y el de modelo.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./json/*": "./json/*"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "typescript": "5.9.3"
+  }
+}

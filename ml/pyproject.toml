@@ -1,0 +1,22 @@
+[project]
+name = "lsm-ml"
+version = "0.1.0"
+description = "Señas: lectura de tomas, normalización v1 y (desde la Historia 2.1) entrenamiento y exportación a ONNX."
+requires-python = ">=3.12"
+dependencies = [
+  "numpy==2.5.5",
+  "jsonschema==4.26.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.1.1", "pytest-cov==7.0.0"]
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["lsm_ml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

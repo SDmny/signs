@@ -1,0 +1,21 @@
+{
+  "name": "@signs/norm",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Normalización v1 y rasgos f1 (AD-06), idénticos a ml/lsm_ml/norm.py.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@signs/codec": "workspace:*",
+    "@signs/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "typescript": "5.9.3"
+  }
+}

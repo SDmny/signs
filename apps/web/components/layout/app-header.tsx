@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import { useAppState, useMe, useSource } from "@/lib/data/provider";
 import { ROLE_LABEL, canEnterStudio } from "@/lib/domain/permissions.ts";
+import { signOut, useAccount } from "@/lib/auth/account-provider";
 import { BetaBadge } from "./beta-badge";
 
 const MODULES = [
@@ -14,10 +15,6 @@ const MODULES = [
 ];
 
 export function AppHeader() {
-  const me = useMe();
-  const { db } = useAppState();
-  const source = useSource();
-
   return (
     <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
       <a href="#contenido" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:rounded focus:bg-white focus:p-2">
@@ -33,23 +30,7 @@ export function AppHeader() {
         </Suspense>
         <div className="ml-auto flex flex-wrap items-center gap-3">
           <BetaBadge />
-          <label className="flex items-center gap-2 text-sm text-slate-700">
-            <span className="hidden sm:inline">Ver como</span>
-            <select
-              value={me.id}
-              onChange={(e) => source.signInAs(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-base text-slate-900"
-              aria-label="Cuenta de demostración"
-            >
-              {db.profiles
-                .filter((p) => p.active)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.displayName} · {ROLE_LABEL[p.role]}
-                  </option>
-                ))}
-            </select>
-          </label>
+          <AccountControls />
         </div>
       </div>
     </header>
@@ -78,5 +59,58 @@ function ModuleNav({ pathname }: { pathname: string }) {
         );
       })}
     </nav>
+  );
+}
+
+/** Con Supabase: la cuenta real y «Cerrar sesión». En modo demostración: el selector «Ver como». */
+function AccountControls() {
+  const state = useAccount();
+  if (state.mode === "demo") return <DemoAccountPicker />;
+  if (state.mode === "loading") return null;
+  if (state.mode === "signed-out") {
+    return (
+      <Link href="/ingresar" className="rounded-lg bg-teal-700 px-3 py-1.5 font-semibold text-white hover:bg-teal-800">
+        Iniciar sesión
+      </Link>
+    );
+  }
+  const { account } = state;
+  return (
+    <div className="flex items-center gap-3 text-sm text-slate-700">
+      {account.isDemo && <span className="rounded-full bg-violet-100 px-2 py-0.5 font-semibold text-violet-900 ring-1 ring-violet-300">Cuenta demo</span>}
+      <span>
+        <span className="font-semibold text-slate-900">{account.email}</span>
+        {" · "}
+        <span data-testid="rol-de-la-cuenta">{account.role ? ROLE_LABEL[account.role] : "Sin rol"}</span>
+      </span>
+      <button type="button" onClick={() => void signOut().then(() => globalThis.location.replace("/ingresar"))} className="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold text-slate-800 hover:bg-slate-100">
+        Cerrar sesión
+      </button>
+    </div>
+  );
+}
+
+function DemoAccountPicker() {
+  const me = useMe();
+  const { db } = useAppState();
+  const source = useSource();
+  return (
+    <label className="flex items-center gap-2 text-sm text-slate-700">
+      <span className="hidden sm:inline">Ver como</span>
+      <select
+        value={me.id}
+        onChange={(e) => source.signInAs(e.target.value)}
+        className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-base text-slate-900"
+        aria-label="Cuenta de demostración"
+      >
+        {db.profiles
+          .filter((p) => p.active)
+          .map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.displayName} · {ROLE_LABEL[p.role]}
+            </option>
+          ))}
+      </select>
+    </label>
   );
 }

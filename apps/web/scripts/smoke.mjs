@@ -2,33 +2,27 @@
 // Recorre los flujos principales como lo haría una persona: grabar como
 // Contribuidor, revisar como intérprete y persona sorda, arbitrar como Curador,
 // completar el diálogo de urgencias y calificar una tarjeta.
-// Uso: npm run build && npm run smoke   (o `npm run smoke:dev` con `npm run dev` abierto en otra terminal)
-import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+// Uso: pnpm build && pnpm smoke   (o `pnpm smoke:dev` con `pnpm dev` abierto en otra terminal)
+import { startHarness } from "./harness.mjs";
 
-const PORT = Number(process.env.PORT ?? 3210);
-// Con --dev usa el `npm run dev` que ya tengas abierto (puerto 3000), sin compilar.
-const useRunning = process.argv.includes("--dev");
-const BASE = useRunning ? "http://localhost:3000" : `http://localhost:${PORT}`;
-
-const nextBin = fileURLToPath(new URL("../node_modules/next/dist/bin/next", import.meta.url));
-const server = useRunning
-  ? null
-  : spawn(process.execPath, [nextBin, "start", "-p", String(PORT)], { stdio: "inherit", cwd: fileURLToPath(new URL("..", import.meta.url)) });
-
-const browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
+const { base: BASE, browser, ok, waitForServer, close } = await startHarness(3210);
 const errors = [];
-let step = 0;
-const ok = (msg) => console.log(`✓ ${++step}. ${msg}`);
 
 try {
   await waitForServer();
   const context = await browser.newContext({ permissions: ["camera"], viewport: { width: 1366, height: 900 } });
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
-  const go = (path) => page.goto(BASE + path);
-  const as = (name) => page.getByLabel("Cuenta de demostración").selectOption({ label: name });
+  // networkidle: en `pnpm dev` (laptop lenta) espera a que React termine de hidratar antes de interactuar.
+  const go = (path) => page.goto(BASE + path, { waitUntil: "networkidle" });
+  const as = async (name) => {
+    const picker = page.getByLabel("Cuenta de demostración");
+    await picker.selectOption({ label: name });
+    // Si la página aún hidrataba, React puede regresar el selector a la cuenta anterior: confirmar.
+    const value = await picker.inputValue();
+    await page.waitForTimeout(300);
+    if ((await picker.inputValue()) !== value) await picker.selectOption({ label: name });
+  };
 
   await go("/");
   await page.getByText("Beta, señas no validadas por la comunidad").first().waitFor();
@@ -102,8 +96,7 @@ try {
   if (errors.length) throw new Error(`Errores en la página:\n${errors.join("\n")}`);
   console.log("Prueba de humo completa.");
 } finally {
-  await browser.close();
-  server?.kill();
+  await close();
 }
 
 async function waitEnabled(locator) {
@@ -112,16 +105,4 @@ async function waitEnabled(locator) {
     await new Promise((r) => setTimeout(r, 200));
   }
   throw new Error("El botón nunca se habilitó (verificación previa)");
-}
-
-async function waitForServer() {
-  for (let i = 0; i < 60; i++) {
-    try {
-      if ((await fetch(BASE)).ok) return;
-    } catch {
-      /* todavía arrancando */
-    }
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  throw new Error(`No respondió ${BASE}`);
 }

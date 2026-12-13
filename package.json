@@ -1,0 +1,35 @@
+{
+  "name": "signs",
+  "private": true,
+  "type": "module",
+  "description": "Señas: ecosistema de capacitación en LSM (beta). Monorepo con pnpm workspaces.",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @signs/web dev",
+    "build": "pnpm --filter @signs/web build",
+    "lint": "pnpm --filter @signs/web lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "node --test \"packages/*/src/**/*.test.ts\" \"apps/web/lib/**/*.test.ts\"",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-exclude=**/*.test.ts --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info \"packages/*/src/**/*.test.ts\" \"apps/web/lib/**/*.test.ts\"",
+    "golden": "node scripts/golden.ts",
+    "smoke": "pnpm --filter @signs/web smoke",
+    "smoke:dev": "pnpm --filter @signs/web smoke:dev",
+    "db:start": "supabase start -x studio,realtime,imgproxy,edge-runtime,logflare,vector,supavisor",
+    "db:stop": "supabase stop --no-backup",
+    "db:reset": "supabase db reset",
+    "db:lint": "supabase db lint --level warning --fail-on error",
+    "db:test": "supabase test db",
+    "db:env": "supabase status -o env"
+  },
+  "devDependencies": {
+    "supabase": "3.5.0",
+    "typescript": "5.9.3",
+    "@signs/codec": "workspace:*",
+    "@signs/norm": "workspace:*",
+    "@signs/schema": "workspace:*",
+    "@types/node": "20.19.43"
+  }
+}

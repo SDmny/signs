@@ -1,0 +1,6 @@
+# Señas · ml/. Versiones fijas para que la CI y tu equipo usen lo mismo.
+# Instalar: pip install -r ml/requirements.txt   (torch llega con la Historia 2.1)
+numpy==2.5.5
+jsonschema==4.26.0
+pytest==9.1.1
+pytest-cov==7.0.0

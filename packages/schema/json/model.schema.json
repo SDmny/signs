@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lsm.example/schema/model/1.1.0",
+  "title": "Manifiesto de modelo",
+  "description": "Arquitectura, \"Manifiesto de modelo\". kind = phrases, signs o fingerspelling (AD-12).",
+  "type": "object",
+  "required": ["schema", "model_id", "version", "package", "norm_version", "feature_version", "input", "labels", "files", "metrics", "trained_on"],
+  "properties": {
+    "schema": { "const": "lsm-studio/model" },
+    "model_id": { "enum": ["phrases", "signs", "fingerspelling"] },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "package": {
+      "type": "object",
+      "required": ["slug", "version"],
+      "properties": { "slug": { "type": "string" }, "version": { "type": "string" } }
+    },
+    "norm_version": { "type": "string", "pattern": "^v\\d+$" },
+    "feature_version": { "type": "string", "pattern": "^f\\d+$" },
+    "input": {
+      "type": "object",
+      "required": ["name", "shape", "dtype"],
+      "properties": {
+        "name": { "type": "string" },
+        "shape": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
+        "dtype": { "const": "float32" }
+      }
+    },
+    "labels": { "type": "array", "items": { "type": "string" }, "minItems": 2 },
+    "files": {
+      "type": "object",
+      "required": ["onnx"],
+      "additionalProperties": {
+        "type": "object",
+        "required": ["path", "sha256"],
+        "properties": { "path": { "type": "string" }, "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" } }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "required": ["split"],
+      "properties": {
+        "split": { "enum": ["by_session", "by_signer", "ultimas_tomas_por_clase"] },
+        "accuracy": { "type": ["number", "null"] },
+        "f1_macro": { "type": ["number", "null"] }
+      }
+    },
+    "trained_on": {
+      "type": "object",
+      "required": ["signers", "provenance"],
+      "properties": {
+        "signers": { "type": "integer", "minimum": 1 },
+        "sessions": { "type": "integer", "minimum": 1 },
+        "provenance": { "type": "array", "items": { "enum": ["beta", "demo", "real"] } }
+      }
+    }
+  }
+}

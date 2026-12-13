@@ -1,0 +1,10 @@
+# Monorepo de la beta (arquitectura, "Estructura del monorepo").
+# Las pruebas de concepto de spikes/ quedan fuera: siguen con npm y su propio package-lock.json.
+packages:
+  - apps/*
+  - packages/*
+
+# pnpm 10 no corre scripts de instalación salvo los que se listan aquí.
+# La CLI de Supabase descarga su binario al instalarse.
+onlyBuiltDependencies:
+  - supabase

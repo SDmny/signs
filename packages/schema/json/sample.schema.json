@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lsm.example/schema/sample/1.1.0",
+  "title": "Toma de LSM Data Studio (.lsm.json.gz)",
+  "description": "Esquema 1.1.0 de una toma. Arquitectura, \"Formato del archivo de toma\". Los arreglos binarios van en base64; las reglas de codificación están en packages/codec.",
+  "type": "object",
+  "required": ["schema", "schema_version", "sample_id", "provenance", "entry", "signer", "capture", "landmarks", "normalization", "quality"],
+  "properties": {
+    "schema": { "const": "lsm-studio/sample" },
+    "schema_version": { "type": "string", "pattern": "^1\\.\\d+\\.\\d+$" },
+    "sample_id": { "type": "string", "minLength": 1 },
+    "provenance": { "enum": ["beta", "demo", "real"] },
+    "entry": {
+      "type": "object",
+      "required": ["entry_id", "variant_id", "kind", "gloss"],
+      "properties": {
+        "entry_id": { "type": "string", "minLength": 1 },
+        "variant_id": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["phrase", "sign", "fingerspelling"] },
+        "gloss": { "type": "string", "minLength": 1 },
+        "segments": { "type": "array", "items": { "$ref": "#/$defs/segment" } }
+      }
+    },
+    "signer": {
+      "type": "object",
+      "required": ["signer_id", "profile", "region", "dominant_hand", "consent_id"],
+      "properties": {
+        "signer_id": { "type": "string", "minLength": 1 },
+        "profile": { "enum": ["sordo", "interprete", "aprendiz", "autor_beta"] },
+        "region": { "type": "string", "minLength": 1 },
+        "dominant_hand": { "enum": ["left", "right"] },
+        "consent_id": { "type": "string", "minLength": 1 }
+      }
+    },
+    "capture": {
+      "type": "object",
+      "required": ["captured_at", "session_id", "device", "extractor", "frame_count", "timestamps_ms"],
+      "properties": {
+        "captured_at": { "type": "string", "format": "date-time" },
+        "session_id": { "type": "string", "minLength": 1 },
+        "device": {
+          "description": "Tamaño real de la imagen; la normalización v1 corrige con él la relación de aspecto (PC-04).",
+          "type": "object",
+          "required": ["width", "height"],
+          "properties": {
+            "width": { "type": "integer", "minimum": 1 },
+            "height": { "type": "integer", "minimum": 1 },
+            "label": { "type": "string" }
+          }
+        },
+        "extractor": {
+          "type": "object",
+          "required": ["name", "version", "fps"],
+          "properties": {
+            "name": { "enum": ["mediapipe-holistic-tasks-vision", "mediapipe-separados-tasks-vision", "mediapipe-hand-tasks-vision"] },
+            "version": { "type": "string" },
+            "fps": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        "frame_count": { "type": "integer", "minimum": 5, "maximum": 600 },
+        "timestamps_ms": { "$ref": "#/$defs/base64" },
+        "calibration": {
+          "description": "Rostro neutral de la sesión para la regla de cejas (AD-08).",
+          "type": "object",
+          "required": ["brow_eye"],
+          "properties": {
+            "brow_eye": { "type": "number", "exclusiveMinimum": 0 },
+            "frames": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+    "landmarks": {
+      "type": "object",
+      "required": ["encoding", "mask"],
+      "properties": {
+        "encoding": {
+          "type": "object",
+          "required": ["coords", "scale", "unit_values", "mask"],
+          "properties": {
+            "coords": { "const": "int16le-base64" },
+            "scale": { "const": 0.0001 },
+            "unit_values": { "const": "uint8-base64/255" },
+            "mask": { "const": "bitset-base64" }
+          }
+        },
+        "pose": { "$ref": "#/$defs/base64" },
+        "pose_world": { "$ref": "#/$defs/base64" },
+        "pose_visibility": { "$ref": "#/$defs/base64" },
+        "face": { "$ref": "#/$defs/base64" },
+        "left_hand": { "$ref": "#/$defs/base64" },
+        "right_hand": { "$ref": "#/$defs/base64" },
+        "dominant_hand": { "$ref": "#/$defs/base64" },
+        "face_blendshapes": { "$ref": "#/$defs/base64" },
+        "mask": {
+          "type": "object",
+          "properties": {
+            "face": { "$ref": "#/$defs/base64" },
+            "left_hand": { "$ref": "#/$defs/base64" },
+            "right_hand": { "$ref": "#/$defs/base64" },
+            "dominant_hand": { "$ref": "#/$defs/base64" }
+          }
+        }
+      }
+    },
+    "normalization": {
+      "type": "object",
+      "required": ["norm_version", "per_frame"],
+      "properties": {
+        "norm_version": { "type": "string", "pattern": "^v\\d+$" },
+        "per_frame": { "$ref": "#/$defs/base64" }
+      }
+    },
+    "quality": {
+      "type": "object",
+      "additionalProperties": { "type": "number" }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "entry": { "properties": { "kind": { "const": "fingerspelling" } } } } },
+      "then": {
+        "description": "Deletreo y números (AD-12): solo la mano dominante.",
+        "properties": {
+          "capture": { "properties": { "extractor": { "properties": { "name": { "const": "mediapipe-hand-tasks-vision" } } } } },
+          "landmarks": {
+            "required": ["dominant_hand"],
+            "properties": { "mask": { "required": ["dominant_hand"] } }
+          }
+        }
+      },
+      "else": {
+        "description": "Frases y señas sueltas: cuerpo, rostro y las dos manos.",
+        "properties": {
+          "capture": { "properties": { "extractor": { "properties": { "name": { "not": { "const": "mediapipe-hand-tasks-vision" } } } } } },
+          "landmarks": {
+            "required": ["pose", "pose_world", "pose_visibility", "face", "left_hand", "right_hand", "face_blendshapes"],
+            "properties": { "mask": { "required": ["face", "left_hand", "right_hand"] } }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "base64": { "type": "string", "pattern": "^[A-Za-z0-9+/]*={0,2}$" },
+    "segment": {
+      "type": "object",
+      "required": ["gloss", "start_frame", "end_frame"],
+      "properties": {
+        "gloss": { "type": "string", "minLength": 1 },
+        "start_frame": { "type": "integer", "minimum": 0 },
+        "end_frame": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

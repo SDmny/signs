@@ -2,3 +2,4 @@
 # finales de línea (en Windows, core.autocrlf convierte LF en CRLF y cambia el hash).
 spikes/pc-04-onnx/fixtures/** -text
 spikes/**/golden/** -text
+fixtures/golden/** -text
