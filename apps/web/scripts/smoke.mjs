@@ -2,25 +2,11 @@
 // Recorre los flujos principales como lo haría una persona: grabar como
 // Contribuidor, revisar como intérprete y persona sorda, arbitrar como Curador,
 // completar el diálogo de urgencias y calificar una tarjeta.
-// Uso: npm run build && npm run smoke   (o `npm run smoke:dev` con `npm run dev` abierto en otra terminal)
-import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+// Uso: pnpm build && pnpm smoke   (o `pnpm smoke:dev` con `pnpm dev` abierto en otra terminal)
+import { startHarness } from "./harness.mjs";
 
-const PORT = Number(process.env.PORT ?? 3210);
-// Con --dev usa el `npm run dev` que ya tengas abierto (puerto 3000), sin compilar.
-const useRunning = process.argv.includes("--dev");
-const BASE = useRunning ? "http://localhost:3000" : `http://localhost:${PORT}`;
-
-const nextBin = fileURLToPath(new URL("../node_modules/next/dist/bin/next", import.meta.url));
-const server = useRunning
-  ? null
-  : spawn(process.execPath, [nextBin, "start", "-p", String(PORT)], { stdio: "inherit", cwd: fileURLToPath(new URL("..", import.meta.url)) });
-
-const browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
+const { base: BASE, browser, ok, waitForServer, close } = await startHarness(3210);
 const errors = [];
-let step = 0;
-const ok = (msg) => console.log(`✓ ${++step}. ${msg}`);
 
 try {
   await waitForServer();
@@ -102,8 +88,7 @@ try {
   if (errors.length) throw new Error(`Errores en la página:\n${errors.join("\n")}`);
   console.log("Prueba de humo completa.");
 } finally {
-  await browser.close();
-  server?.kill();
+  await close();
 }
 
 async function waitEnabled(locator) {
@@ -112,16 +97,4 @@ async function waitEnabled(locator) {
     await new Promise((r) => setTimeout(r, 200));
   }
   throw new Error("El botón nunca se habilitó (verificación previa)");
-}
-
-async function waitForServer() {
-  for (let i = 0; i < 60; i++) {
-    try {
-      if ((await fetch(BASE)).ok) return;
-    } catch {
-      /* todavía arrancando */
-    }
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  throw new Error(`No respondió ${BASE}`);
 }
