@@ -13,8 +13,16 @@ try {
   const context = await browser.newContext({ permissions: ["camera"], viewport: { width: 1366, height: 900 } });
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
-  const go = (path) => page.goto(BASE + path);
-  const as = (name) => page.getByLabel("Cuenta de demostración").selectOption({ label: name });
+  // networkidle: en `pnpm dev` (laptop lenta) espera a que React termine de hidratar antes de interactuar.
+  const go = (path) => page.goto(BASE + path, { waitUntil: "networkidle" });
+  const as = async (name) => {
+    const picker = page.getByLabel("Cuenta de demostración");
+    await picker.selectOption({ label: name });
+    // Si la página aún hidrataba, React puede regresar el selector a la cuenta anterior: confirmar.
+    const value = await picker.inputValue();
+    await page.waitForTimeout(300);
+    if ((await picker.inputValue()) !== value) await picker.selectOption({ label: name });
+  };
 
   await go("/");
   await page.getByText("Beta, señas no validadas por la comunidad").first().waitFor();
