@@ -78,13 +78,13 @@ Lo que no se resolvió: las palabras armadas con la ronda 2 casi no salen, porqu
 
 Modelo entrenado con las dos rondas. Chrome, detector de manos con CPU. Durante los intentos el detector dio **8 a 13 fps** (los 4 intentos de HOLA del día 9 iban a 15-17 fps).
 
-| Esperado | Intentos | Exactos | Qué escribió |
-|---|---|---|---|
-| MARIPOSA | 4 | 0 | ARIPCSA, MARIPOTSA, MARIJ, MARIPCSA |
-| MANO | 2 | 0 | ÑMAVUO, MAÑDCO |
-| DIA | 1 | 1 | DIA |
-| TUNA | 8 | 1 | TUNÑA, TUNÑ, TUÑA, UÑ, TUAÑNA, TUQNA, TUMNA, TUNA |
-| 31 | 3 | 2 | 80 80 0, 3 1 ✅, 30 1 ✅ |
+| Esperado | Intentos | Exactos | Verificados (sección siguiente) | Qué escribió |
+|---|---|---|---|---|
+| MARIPOSA | 4 | 0 | 1 | ARIPCSA, MARIPOTSA ✓, MARIJ, MARIPCSA (O parece C) |
+| MANO | 2 | 0 | 0 | ÑMAVUO, MAÑDCO (N parece Ñ) |
+| DIA | 1 | 1 | 1 | DIA ✓ |
+| TUNA | 8 | 1 | 6 | TUNÑA ✓, TUNÑ ✓, TUÑA ✓, UÑ, TUAÑNA, TUQNA ✓, TUMNA ✓, TUNA ✓ |
+| 31 | 3 | 2 | 2 | 80 80 0, 3 1 ✓, 30 1 ✓ |
 
 Deletreo libre: **2 de 15** palabras exactas, lejos de la meta de 8 de 10. Los números salieron 2 de 3, en sus dos formas. Los errores tienen un patrón claro:
 
@@ -107,11 +107,13 @@ Con las palabras armadas de la ronda 2 (modelo de la ronda 1, lo más difícil):
 
 Con el modelo de la ronda 2 y las palabras de la ronda 1: 72 % de palabras y 94 % de letras. Los 4 intentos de HOLA del día 9: 2 de 4 exactos, 2 de 4 verificados (en los otros, la H se seña mientras sube la mano).
 
+**Con los intentos en vivo del 13** (export de SD, mismo modelo de las dos rondas): deletreo **8 de 15 verificados** contra 2 de 15 exactos; números 2 de 3 en los dos casos. Lo que todavía no pasa: letras que no se vieron porque el intento se cortó o la mano iba subiendo (MARIJ, UÑ), O → C y N → Ñ/A. Límite conocido: la verificación no castiga letras de más (TUNÑA cuenta como TUNA). Eso es lo que queremos mientras las letras de más vengan de las transiciones, pero no detecta a alguien que de verdad señe una letra extra; el modelo entrenado con palabras deletreadas (punto 4) debe quitar esas letras falsas y entonces sí se pueden castigar.
+
 ## Decisión (propuesta, 2026-12-13)
 
 1. **Un tercer modelo, pequeño, solo de la mano dominante**, separado del modelo de señas sueltas (GRU de 381 rasgos de PC-04). Razones: otra segmentación, otra entrada (63 valores por cuadro, sin rostro ni cuerpo) y otro ritmo (letras de 0.3 a 0.6 s). Corre sobre el `HandLandmarker` que el Simulador ya usa en el modo "separados" (AD-02); el clasificador tarda 0.05 ms por cuadro en la laptop de SD.
 2. **Un solo modelo para letras y números, con máscara por tipo de respuesta** (`deletreo` o `numero`), para no confundir la O con el 0 ni la V con el 2.
-3. **El Simulador verifica contra la respuesta esperada, letra por letra; no transcribe libre.** El feedback es "3 de 4 letras: la N parece Ñ". La transcripción libre del decodificador se queda solo como texto en pantalla mientras se seña. Esto cambia la meta de la historia: en vez de "8 de 10 palabras exactas", "8 de 10 palabras verificadas" y menos de 5 % de letras equivocadas dadas por buenas.
+3. **El Simulador verifica contra la respuesta esperada, letra por letra; no transcribe libre.** El feedback es "3 de 4 letras: la N parece Ñ". La transcripción libre del decodificador se queda solo como texto en pantalla mientras se seña. Esto cambia la meta de la historia: en vez de "8 de 10 palabras exactas", "8 de 10 palabras verificadas" (hoy 8 de 15) y menos de 5 % de letras equivocadas dadas por buenas.
 4. **Studio: además de letras sueltas, grabar palabras deletreadas.** Las letras sueltas no enseñan las transiciones, que es donde están los errores en vivo. Los sistemas de deletreo de la industria y la academia (por ejemplo ChicagoFSWild o el concurso de deletreo de Google en Kaggle, 2023) se entrenan con palabras completas. Propuesta: unas 30 palabras o nombres × 3 tomas, solo mano (~10 KB cada una, < 1 MB en total). Siguen las ráfagas de letras sueltas para tener todas las clases.
 5. **Mínimo de 15 fps para deletrear.** A 10 fps una letra rápida tiene 2 o 3 cuadros. Con batería la laptop de SD baja a 10 fps; el Simulador debe avisar si el detector va por debajo de 15 fps y pedir deletrear más despacio.
 6. **Segmentación y doble** como quedaron tras la ronda 2: ventana de 0.45 s, sostener 0.15 s, nada en los primeros 0.2 s tras aparecer la mano; doble = arrastre lateral de más de 0.8 palmas.
