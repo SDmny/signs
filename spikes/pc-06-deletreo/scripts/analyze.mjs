@@ -12,6 +12,8 @@ import { DEFAULT_DECODER } from "../src/decoder.ts";
 import { classifier, trainAndEvaluate } from "../src/evaluate.ts";
 import { decodeFrames } from "../src/decoder.ts";
 import { attemptCorrect, buildReport } from "../src/report.ts";
+import { verifyFrames } from "../src/verify.ts";
+import { allowedClasses } from "../src/vocab.ts";
 
 const dataDir = fileURLToPath(new URL("../data/", import.meta.url));
 const args = process.argv.slice(2);
@@ -42,7 +44,10 @@ const redecoded = ds.attempts.map((a) => {
   const recognized = a.mode === "numero" ? d.labels().join(" ") : d.text();
   return { ...a, recognized, letterLatencyMs: d.tokens.map((t) => t.latencyMs) };
 });
-console.log(buildReport({ browser: "node", gpu: "–", delegate: "–", liveFps: null, inferenceMs: null }, { ...ds, attempts: redecoded }, evaluation));
+const checks = ds.attempts.map((a) =>
+  a.expected ? verifyFrames(a.frames, classifier(model, a.mode), a.expected, a.mode, allowedClasses(a.mode), { window }) : null,
+);
+console.log(buildReport({ browser: "node", gpu: "–", delegate: "–", liveFps: null, inferenceMs: null }, { ...ds, attempts: redecoded }, evaluation, checks));
 const before = ds.attempts.filter(attemptCorrect).length;
 const after = redecoded.filter(attemptCorrect).length;
-console.log(`\nIntentos correctos: ${before} de ${ds.attempts.length} en vivo; ${after} de ${redecoded.length} con estos ajustes.`);
+console.log(`\nIntentos correctos: ${before} de ${ds.attempts.length} en vivo; ${after} de ${redecoded.length} con estos ajustes; ${checks.filter((v) => v?.ok).length} verificados contra lo esperado.`);

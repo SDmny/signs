@@ -72,6 +72,11 @@ En **4 · Probar en vivo**, escribe lo que vas a señar, **Empezar intento**, se
 3. **Doble no grabada:** "EMMA" o "ANNA"... cualquier palabra con una doble que no esté en la lista (MM, PP, TT), 3 intentos.
 4. **Movimiento:** una palabra con J, Ñ, Q, X o Z (por ejemplo "JUÁREZ" o "PEÑA"), 3 intentos.
 
+Al terminar cada intento se muestran dos resultados:
+
+- **Reconocido:** lo que el decodificador escribió solo, sin saber qué esperabas (transcripción libre).
+- **Verificación:** compara contra lo que escribiste en "Esperado", letra por letra ("3/4 · N parece Ñ"). Es lo que usará el Simulador, porque ahí siempre se sabe la respuesta. El reporte trae una columna con la verificación de todos los intentos, también los que ya hiciste.
+
 ### 7. Qué mandar
 
 - **Copiar reporte** y pégalo en el hilo del proyecto.
@@ -97,6 +102,7 @@ npm run analyze -- archivo.pc06.json.gz --ventana=600 --instantes=6 --sostener=3
 | `src/dataset.ts` | Cortar ráfagas en repeticiones, ventanas de entrenamiento, empalmes, archivo `.pc06.json.gz` (int16 con el codec de PC-03) |
 | `src/decoder.ts` | Decodificador en vivo: sostener, no repetir, modificador doble |
 | `src/numbers.ts` | Secuencia de señas → número (dos formas) |
+| `src/verify.ts` | Verificar contra la respuesta esperada: alineación forzada y calificación por letra |
 | `src/evaluate.ts` | Entrenar con la ronda 1, medir con la ronda 2, matriz de confusión, umbral de doble sugerido |
 | `src/report.ts` | Reporte en Markdown |
 | `src/synthetic.ts` | Manos inventadas para pruebas y CI |
