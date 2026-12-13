@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createMockSource, STORAGE_KEY, type KeyValueStorage } from "./mock-source.ts";
+import { createMockSource, isEmail, STORAGE_KEY, type KeyValueStorage } from "./mock-source.ts";
 import { createSeed, slug } from "./seed.ts";
 import { coverage, reviewInbox, totals, countByState, samplesOf, reviewsOf } from "../studio/selectors.ts";
 
@@ -168,4 +168,9 @@ test("tablero de cobertura sin tomas demo", () => {
   assert.equal(countByState(db.samples.filter((s) => s.provenance === "demo")).arbitraje, 1);
   assert.ok(samplesOf(db, "u_autor").length > 100);
   assert.equal(reviewInbox(db, db.profiles[0]).length, 0);
+});
+
+test("validación de correo sin expresión regular costosa", () => {
+  assert.equal(isEmail("ana@demo.local"), true);
+  for (const bad of ["", "ana", "@demo.local", "ana@demo", "ana@.local", "ana@demo.", "a b@demo.local", "a@b@c.d"]) assert.equal(isEmail(bad), false, bad);
 });

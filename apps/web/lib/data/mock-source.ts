@@ -96,6 +96,16 @@ function newId(prefix: string, taken: { id: string }[]): string {
   return `${prefix}_${n}`;
 }
 
+/** Correo con forma nombre@dominio.algo, sin espacios. Sin expresión regular para evitar retrocesos costosos. */
+export function isEmail(text: string): boolean {
+  if (/\s/.test(text)) return false;
+  const parts = text.split("@");
+  if (parts.length !== 2 || !parts[0]) return false;
+  const domain = parts[1];
+  const dot = domain.lastIndexOf(".");
+  return dot > 0 && dot < domain.length - 1;
+}
+
 function fakeSha(seed: string): string {
   let h = 2166136261;
   let out = "";
@@ -318,7 +328,7 @@ export function createMockSource(storage?: KeyValueStorage, now: () => Date = ()
 
     invite({ displayName, email, role, signerProfile }) {
       if (me().role !== "admin") return fail("Solo el Administrador invita cuentas.");
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail("El correo no es válido.");
+      if (!isEmail(email)) return fail("El correo no es válido.");
       if (state.db.profiles.some((p) => p.email === email)) return fail("Ese correo ya tiene cuenta.");
       const profile: Profile = {
         id: newId("u_inv", state.db.profiles),

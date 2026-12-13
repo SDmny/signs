@@ -25,12 +25,14 @@ export function StudySession({ packageId }: { packageId: string }) {
   const { db } = useAppState();
   const pkg = db.packages.find((p) => p.id === packageId);
   const [scheduler, setScheduler] = useState<Scheduler | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    getScheduler().then(setScheduler);
+    getScheduler().then(setScheduler, () => setFailed(true));
   }, []);
 
   if (!pkg) return <main className="mx-auto max-w-3xl p-8"><EmptyState title="Ese mazo no existe" /></main>;
+  if (failed) return <main className="mx-auto max-w-3xl p-8"><EmptyState title="No se pudo preparar la repetición espaciada">Recarga la página.</EmptyState></main>;
   if (!scheduler) return <main className="mx-auto max-w-3xl p-8 text-slate-600">Preparando tarjetas…</main>;
   return <Session packageId={packageId} packageName={pkg.name} scheduler={scheduler} />;
 }

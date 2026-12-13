@@ -35,7 +35,7 @@ function drawFrame(ctx: CanvasRenderingContext2D, frame: SkeletonFrame, w: numbe
     ctx.lineWidth = width("cuerpo");
     for (const [a, b] of POSE_EDGES) line(frame.pose[a], frame.pose[b]);
     // Cuello: de la barbilla al centro de los hombros (no es un punto de MediaPipe).
-    const chin = frame.face.outline.reduce((low, p) => (p[1] > low[1] ? p : low));
+    const chin = frame.face.outline.reduce((low, p) => (p[1] > low[1] ? p : low), frame.face.outline[0]);
     line(chin, [(frame.pose[11][0] + frame.pose[12][0]) / 2, (frame.pose[11][1] + frame.pose[12][1]) / 2]);
     ctx.stroke();
   }
