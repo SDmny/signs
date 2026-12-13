@@ -4,14 +4,14 @@
 id = 1
 type = "story"
 title = "Base del proyecto y esquema compartido"
-description = "El monorepo, el esquema de toma 1.1.0, las tablas con políticas base y el inicio de sesión por invitación quedan desplegados, para construir encima sin rehacer la estructura. El autor crea las cuentas de Supabase y del hosting."
+description = "El monorepo pnpm, el esquema de toma 1.1.0 con lo aprendido en las pruebas, las tablas con políticas base y el inicio de sesión por invitación quedan desplegados, y apps/web usa Supabase para cuentas y roles. El autor crea las cuentas de Supabase y del hosting."
 verify = "En la URL desplegada, la cuenta invitada del autor inicia sesión como Administrador y ve la página que pide permiso de cámara."
 covers = ["E01-REQ-27"]
 invariants = ["INV-5", "INV-9"]
 after = ["epic-pruebas-de-concepto"]
 hitl = true
 risk = "high"
-refine = true
+refine = false
 
 [[entry]]
 id = 2
@@ -31,7 +31,7 @@ id = 3
 type = "story"
 title = "Vista de cámara con landmarks y verificación previa"
 description = "El autor ve en vivo lo que MediaPipe detecta y un aviso por cada condición que falla, y solo puede grabar con todo en verde."
-verify = "Con una mano fuera de cuadro el indicador de esa mano se pone rojo y el botón de grabar se deshabilita; los fps se mantienen en 20 o más."
+verify = "Con una mano fuera de cuadro el indicador de esa mano se pone rojo y el botón de grabar se deshabilita; la cámara entrega 20 fps o más."
 covers = ["E01-REQ-04", "E01-REQ-05", "E01-REQ-28"]
 invariants = ["INV-10"]
 after = [1]
@@ -43,8 +43,8 @@ refine = true
 id = 4
 type = "story"
 title = "Grabación guiada y archivo de toma"
-description = "El autor graba una frase guiado por el video maestro y obtiene una toma .lsm.json.gz menor a 1 MB con sus métricas de calidad, sin subir video."
-verify = "El autor graba una toma de 5 s; aparece en Storage un .lsm.json.gz menor a 1 MB que pasa el validador del esquema, y no hay ningún video subido."
+description = "El autor graba una frase guiado por el video maestro; el video se extrae después con Holistic y se descarta, y queda una toma .lsm.json.gz menor a 1 MB con sus métricas de calidad, su sesión y su calibración."
+verify = "El autor graba una toma de 5 s y la envía; aparece en Storage un .lsm.json.gz menor a 1 MB que pasa el validador del esquema, y no hay ningún video subido."
 covers = ["E01-REQ-06", "E01-REQ-07", "E01-REQ-08", "E01-REQ-09"]
 invariants = ["INV-2", "INV-7", "INV-E01-1"]
 after = [2, 3]
@@ -134,15 +134,29 @@ risk = "medium"
 refine = true
 
 [[entry]]
+id = 12
+type = "story"
+title = "Grabación de deletreo y números"
+description = "El autor graba letras, dobles y números en ráfagas y unas 30 palabras deletreadas con 3 tomas cada una, solo con la mano dominante, para el modelo de deletreo (AD-12, PC-06)."
+verify = "El autor graba una ráfaga de la letra A y la palabra TUNA; el Studio muestra 10 repeticiones de A y una toma de TUNA con 4 segmentos, solo con la mano dominante."
+covers = ["E01-REQ-32", "E01-REQ-33"]
+okrs = ["OKR-1"]
+invariants = ["INV-2", "INV-E01-1"]
+after = [4]
+hitl = true
+risk = "medium"
+refine = false
+
+[[entry]]
 id = 11
 type = "story"
 title = "Grabar y publicar el paquete 0.1.0-beta"
-description = "El autor graba las 10 frases, su vocabulario, el alfabeto manual con letras dobles, los números y movimientos de 'otra cosa' con 30 tomas cada una y publica 0.1.0-beta. Es trabajo de datos del autor, no de código."
+description = "El autor graba las 10 frases y su vocabulario con 30 tomas en 3 sesiones, 60 o más tomas variadas de 'otra cosa', y el deletreo y los números (ráfagas y 30 palabras × 3), y publica 0.1.0-beta. Es trabajo de datos del autor, no de código."
 verify = "El manifiesto de 0.1.0-beta lista al menos 30 tomas validado_autor por frase y el tablero no marca ninguna frase bajo la meta."
 covers = ["E01-REQ-29"]
 okrs = ["OKR-1"]
 invariants = ["INV-4"]
-after = [6, 10]
+after = [6, 10, 12]
 hitl = true
 risk = "medium"
 refine = true

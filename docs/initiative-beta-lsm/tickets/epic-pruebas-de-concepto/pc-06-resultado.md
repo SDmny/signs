@@ -1,6 +1,6 @@
 # PC-06 · Resultado: deletreo y números en el navegador
 
-Estado: **decisión propuesta** (2026-12-13; rondas 1 y 2 de SD grabadas e intentos en vivo hechos; falta la aprobación de SD). Prototipo en [`spikes/pc-06-deletreo/`](../../../../spikes/pc-06-deletreo/). Falta que SD grabe las ráfagas y haga los intentos en vivo; las secciones "Mediciones" y "Decisión" se llenan con su reporte.
+Estado: **cerrada** (2026-12-13; rondas 1 y 2 de SD grabadas, intentos en vivo hechos y decisión aprobada al fusionar el PR 9). Prototipo en [`spikes/pc-06-deletreo/`](../../../../spikes/pc-06-deletreo/).
 
 ## Qué se construyó
 
@@ -120,4 +120,4 @@ Con el modelo de la ronda 2 y las palabras de la ronda 1: 72 % de palabras y 94 
 
 ## Aprobación
 
-_Pendiente: comentario de SD en el PR._
+SD fusionó el PR 9 en `develop` el 2026-12-13, lo que se toma como aprobación de la decisión. Queda en la arquitectura como AD-12 y en las Historias 1.12 y 2.7.

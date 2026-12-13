@@ -1,15 +1,15 @@
 # Historias de la Épica 2 en orden de construcción. id = número de historia del PRD (2.1 = id 1).
-# Entradas sin archivo: se detallan al tomar la épica, después de PC-04.
+# Entradas sin archivo: se detallan al tomar la épica. Ya incorporan lo aprendido en PC-04 y PC-06 (2026-12-13).
 
 [[entry]]
 id = 1
 type = "story"
 title = "Entrenamiento y exportación del modelo de frases"
-description = "Un script de ml/ entrena con el paquete 0.1.0-beta un clasificador de 10 frases más 'otra cosa', lo evalúa por sesión y lo exporta a ONNX con su manifiesto y plantillas."
-verify = "El comando de entrenamiento imprime exactitud y matriz de confusión por sesión y deja model.onnx, templates.f16.bin y su manifiesto en Storage."
+description = "Un script de ml/ entrena con el paquete 0.1.0-beta un clasificador de 10 frases más 'otra cosa' (con aumento a 10 fps y rostro cada 3 cuadros), lo evalúa dejando fuera una sesión a la vez, calcula plantillas y umbrales con las tomas pasadas por la simulación en vivo (AD-08) y lo exporta a ONNX. Entrena también el modelo de deletreo y números de AD-12 con las ráfagas y las palabras deletreadas."
+verify = "El comando de entrenamiento imprime exactitud y matriz de confusión con una sesión fuera, y deja model.onnx, templates.f16.bin, thresholds.json y su manifiesto en Storage, más el modelo de deletreo."
 okrs = ["OKR-2"]
 invariants = ["INV-9"]
-after = ["1.11", "4.4"]
+after = ["1.11", "4.4", "4.6"]
 hitl = false
 risk = "high"
 refine = true
@@ -18,7 +18,7 @@ refine = true
 id = 2
 type = "story"
 title = "Reconocimiento en el navegador"
-description = "La app detecta inicio y fin de la frase del estudiante y la reconoce con ONNX Runtime Web en menos de 500 ms, sin enviar nada fuera del dispositivo."
+description = "La app detecta inicio y fin de la frase del estudiante con los modelos separados (~10 fps) y la reconoce con ONNX Runtime Web solo WASM en menos de 500 ms, sin enviar nada fuera del dispositivo. minProb arranca en 0.6 y sube hasta ~0.9 si 'otra cosa' sigue fallando."
 verify = "El autor hace una frase frente a la cámara y la app muestra cuál fue en menos de 500 ms; el registro de red no muestra ninguna subida."
 okrs = ["OKR-2"]
 invariants = ["INV-1"]
@@ -31,11 +31,24 @@ refine = true
 id = 3
 type = "story"
 title = "Retroalimentación por capa"
-description = "La app compara la frase del estudiante con la plantilla y califica por separado manos, trayectoria y expresión facial, con un mensaje corto de qué corregir."
-verify = "El autor hace una pregunta sí/no sin subir las cejas y la capa de rostro se pone roja con el mensaje 'Sube las cejas'."
+description = "La app pide 2 s de rostro neutral al empezar (calibración), compara la frase del estudiante con la plantilla y califica por separado manos, trayectoria y expresión facial. Las cejas se miden con la distancia ceja-ojo relativa a la calibración, no con el blendshape crudo; si fallan, la frase queda reconocida con corrección (AD-08, PC-04)."
+verify = "El autor hace una pregunta sí/no sin subir las cejas y la capa de rostro se pone roja con el mensaje 'Sube las cejas'; la misma frase bien hecha sale en verde en 8 de 10 intentos en vivo."
 okrs = ["OKR-6"]
 invariants = ["INV-1", "INV-10"]
 after = [2]
+hitl = true
+risk = "high"
+refine = true
+
+[[entry]]
+id = 7
+type = "story"
+title = "Verificación de deletreo y números"
+description = "Cuando la respuesta esperada es un nombre, una edad o un número, la app verifica letra por letra contra lo esperado con el modelo de la mano dominante (AD-12), dice qué letra falló ('la N parece Ñ') y pide deletrear más despacio si el detector va por debajo de 15 fps."
+verify = "El autor deletrea 10 palabras de la lista y 8 salen verificadas; una letra al azar se da por buena en menos de 5 % de los casos."
+okrs = ["OKR-2"]
+invariants = ["INV-1", "INV-10"]
+after = [2, "1.12"]
 hitl = true
 risk = "high"
 refine = true
@@ -48,7 +61,7 @@ description = "El estudiante practica un escenario de 4 turnos con el instructor
 verify = "Otra persona distinta del autor recorre el diálogo completo y ve el resumen final."
 okrs = ["OKR-7"]
 invariants = ["INV-10"]
-after = [3]
+after = [3, 7]
 hitl = true
 risk = "medium"
 refine = true

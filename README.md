@@ -48,7 +48,7 @@ Documentos de planeación y tickets en [`docs/`](docs/README.md).
 - [x] Fase 2: PRD
 - [x] Fase 3: Arquitectura
 - [x] Revisión del PO e historias
-- [ ] Pruebas de concepto PC-01 a PC-06
+- [x] Pruebas de concepto PC-01 a PC-06 (PC-02 descartada)
 - [ ] Épica 1: Data Studio
 - [ ] Épica 2: Simulador
 - [ ] Épica 3: Vocabulario

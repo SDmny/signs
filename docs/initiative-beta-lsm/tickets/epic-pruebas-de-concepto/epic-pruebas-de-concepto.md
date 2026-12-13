@@ -59,7 +59,7 @@ El autor sabe, con mediciones en su propia laptop, si MediaPipe Holistic, el for
 
 ## Done when
 
-- Existen las seis notas `pc-0N-resultado.md` con mediciones y la decisión "se sostiene" o "cambia" para AD-02, AD-04, AD-05, AD-07 y AD-08, y para el deletreo.
+- Existen las notas `pc-0N-resultado.md` (cinco; PC-02 se descartó) con mediciones y la decisión "se sostiene" o "cambia" para AD-02, AD-04, AD-05, AD-07 y AD-08, y para el deletreo.
 - Si alguna decisión cambia, la arquitectura en `docs/` se actualiza en el mismo PR que la nota.
 - La Historia 1.1 enlaza las versiones fijadas de `@mediapipe/tasks-vision`, ONNX Runtime Web y Supabase CLI que salieron de las pruebas.
 
@@ -81,3 +81,4 @@ El autor sabe, con mediciones en su propia laptop, si MediaPipe Holistic, el for
 - Decision: 2026-12-08 — Se agrega PC-06 (deletreo y números): las frases de la beta piden nombre, edad y escala de dolor, y la arquitectura no cubre reconocer secuencias de letras (revisión del PO, H-19).
 - Decision: 2026-12-08 — Orden: PC-01, PC-02 y PC-03 primero (no dependen entre sí salvo PC-02 de PC-01), PC-05 en paralelo, PC-04 y PC-06 al final porque necesitan la captura y el codec.
 - Assumption: La "laptop de la demo" es la laptop del autor; sus datos (modelo, CPU, GPU, navegador) se anotan en la nota de PC-01.
+- Decision: 2026-12-13 — Épica cerrada. PC-01, PC-03, PC-04, PC-05 y PC-06 tienen nota de resultado y están fusionadas. **PC-02 no se hizo:** con la extracción posterior de AD-02 (PC-01) el Studio ya no detecta en vivo mientras graba, y en el Simulador la inferencia tarda ~6 ms; si hiciera falta liberar el hilo principal, se mide en la Historia 2.2. Lo aprendido quedó en la arquitectura (AD-02, AD-07, AD-08, AD-11, AD-12) y en las historias de las Épicas 1 y 2.

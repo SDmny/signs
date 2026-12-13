@@ -10,6 +10,8 @@ original: https://claude.ai/artifact/QdZAXCA5QgKZUezF7vxSQp
 # Fase 3 Architect: arquitectura del ecosistema LSM
 
 > Copia en Markdown del documento original ([Claude Doc](https://claude.ai/artifact/QdZAXCA5QgKZUezF7vxSQp), 2026-12-07), convertida el 2026-12-08 para que los agentes de BMAD la lean. Desde ahora esta copia en el repositorio es la versión de referencia: los cambios se hacen aquí, por PR.
+>
+> **Actualizada el 2026-12-13** con el resultado de las pruebas de concepto PC-01 a PC-06: AD-02, AD-07, AD-08 y AD-11 cambian, nace AD-12 (deletreo) y el esquema de toma 1.1.0 suma `capture.device`, `capture.session_id`, `capture.calibration` y `entry.kind = fingerspelling`.
 
 ## Resumen y decisiones clave
 
@@ -23,11 +25,12 @@ La arquitectura pone todo el cómputo de visión e inferencia en el navegador y 
 | AD-04 | Roles con el patrón oficial de Supabase: tabla `user_roles`, _custom access token hook_ que añade `user_role` al JWT y función `authorize()` en las políticas ([guía RBAC](https://supabase.com/docs/guides/database/postgres/custom-claims-and-role-based-access-control-rbac)) | Patrón documentado y probado | Roles solo en la interfaz |
 | AD-05 | Archivo de toma: JSON con metadatos y arreglos int16 en base64, comprimido con gzip | Legible, autocontenido y menor a 1 MB por 5 s | Video, CSV, Protocol Buffers |
 | AD-06 | Normalización como función versionada (`norm_version`), implementada idéntica en TypeScript y Python y probada con vectores dorados | El modelo y el cliente deben ver exactamente los mismos números | Normalizar solo en Python |
-| AD-07 | PyTorch para entrenar, exportación a ONNX, ejecución con [ONNX Runtime Web](https://onnxruntime.ai/docs/tutorials/web/ep-webgpu.html) (WASM por defecto, WebGPU si existe) | Modelos pequeños, sin servidor y con aceleración opcional | TensorFlow.js o LiteRT |
-| AD-08 | Retroalimentación por plantillas: distancia por capa contra la plantilla de referencia de cada frase, alineada con DTW | Explica qué falló aunque haya pocos datos | Solo la probabilidad del clasificador |
+| AD-07 | PyTorch para entrenar, exportación a ONNX, ejecución con ONNX Runtime Web **solo WASM** (`onnxruntime-web/wasm`, 1.31.1) (decisión de SD, 2026-12-12, [PC-04](../tickets/epic-pruebas-de-concepto/pc-04-resultado.md)) | Modelos pequeños y sin servidor. En la laptop de la demo WASM tarda 5.7 ms p50 y WebGPU 21.3 ms (mover datos a la GPU cuesta más que el cálculo), y el paquete con WebGPU pesa el doble (29.5 MB contra 14.8 MB) | WebGPU si existe; TensorFlow.js o LiteRT |
+| AD-08 | Retroalimentación por plantillas: distancia por capa contra la plantilla de referencia de cada frase, alineada con DTW. **Manos y trayectoria:** plantillas y umbrales calculados con tomas pasadas por la simulación en vivo (10 fps, rostro cada 3 cuadros), no con las tomas a ~20 fps. **Cejas:** regla explícita por frase con la distancia ceja-ojo medida con los puntos del rostro, relativa a una calibración neutral de cada persona al inicio de la sesión; no el valor crudo del _blendshape_. Una frase reconocida con la regla de cejas fallida cuenta como "reconocida con corrección" (decisión de SD, 2026-12-12, [PC-04](../tickets/epic-pruebas-de-concepto/pc-04-resultado.md)) | Explica qué falló aunque haya pocos datos. Con tomas reales, los _blendshapes_ de cejas no distinguen sí/no de qu, y los umbrales calculados con tomas grabadas pusieron en rojo casi todos los aciertos en vivo | Solo la probabilidad del clasificador |
 | AD-09 | Repetición espaciada con [ts-fsrs](https://cdn.jsdelivr.net/npm/ts-fsrs@5.4.1/README.md) (algoritmo FSRS) y progreso en IndexedDB | Algoritmo abierto y moderno; el progreso no sale del dispositivo | SM-2 propio |
 | AD-10 | Paquetes y modelos se publican como artefactos inmutables con manifiesto y hash, y se cachean en el dispositivo | Versionado rastreable y uso sin conexión | Leer siempre de la base en vivo |
-| AD-11 | Beta en la capa gratuita: Supabase Storage guarda solo las tomas publicadas en un paquete (y, mientras dura, las que están en revisión); borradores, rechazadas y retiradas se quedan en el dispositivo del autor o se borran, y la fila conserva ruta y sha256. Si el DIF se suma y crece el volumen, los archivos pasan a Cloudflare R2 (10 GB gratis) y Supabase sigue con la base, Auth y los permisos (decisión de SD, 2026-12-09, [PC-05](../tickets/epic-pruebas-de-concepto/pc-05-resultado.md)) | ~2,730 tomas pesan ≈1.25 GB y la capa gratuita da 1 GB de Storage | Supabase Pro (25 USD al mes) desde el inicio |
+| AD-12 | Deletreo y números con un modelo aparte, solo de la mano dominante (63 valores por cuadro, ventana de 0.45 s), con máscara por tipo de respuesta (`deletreo` o `numero`). El Simulador **verifica contra la respuesta esperada** letra por letra (alineación forzada) en vez de transcribir libre, y exige al menos 15 fps del detector de manos para deletrear. El Studio graba ráfagas de letras y números y además ~30 palabras deletreadas × 3 tomas, solo mano (decisión de SD, 2026-12-13, [PC-06](../tickets/epic-pruebas-de-concepto/pc-06-resultado.md)) | Transcribir libre dio 2 de 15 palabras exactas en vivo; verificar dio 8 de 15 con 3 % de letras al azar aceptadas. Las letras sueltas no enseñan las transiciones, que es donde están los errores | Transcribir libre y comparar el texto; usar el modelo de frases para letras |
+| AD-11 | Beta en la capa gratuita: Supabase Storage guarda solo las tomas publicadas en un paquete (y, mientras dura, las que están en revisión); borradores, rechazadas y retiradas se quedan en el dispositivo del autor o se borran, y la fila conserva ruta y sha256. Si el DIF se suma y crece el volumen, los archivos pasan a Cloudflare R2 (10 GB gratis) y Supabase sigue con la base, Auth y los permisos (decisión de SD, 2026-12-09, [PC-05](../tickets/epic-pruebas-de-concepto/pc-05-resultado.md)) | Medido con tomas reales (PC-04 y PC-06): frases y vocabulario con Holistic ≈0.65 GB, letras y números solo mano < 0.01 GB, videos maestros 0.1 a 0.25 GB; total 0.75 a 0.9 GB de 1 GB. Cabe, pero justo; SD decidió el 2026-12-12 no aplicar delta ni R2 todavía | Supabase Pro (25 USD al mes) desde el inicio |
 
 ## Vista general
 
@@ -79,8 +82,8 @@ lsm/
 │  ├─ capture/               worker de MediaPipe, buffer de cuadros, verificación previa
 │  ├─ codec/                 codificar y decodificar tomas (int16, base64, gzip)
 │  ├─ norm/                  normalización v1 en TS + vectores dorados
-│  ├─ inference/             ONNX Runtime Web, segmentación, DTW, retroalimentación
-│  └─ ui/                    componentes compartidos (visor de esqueleto, etiqueta beta)
+│  ├─ inference/             ONNX Runtime Web (solo WASM), segmentación, DTW, retroalimentación, verificación de deletreo
+│  └─ ui/                    (no se crea mientras haya una sola app: los componentes viven en apps/web/components)
 ├─ supabase/
 │  ├─ migrations/            tablas, funciones, políticas por fila
 │  ├─ seed/                  catálogo beta y cuentas demo
@@ -163,6 +166,16 @@ Se adopta el esquema de la Fase 1 con reglas binarias cerradas: cada toma es un 
 
 Cambios frente a la Fase 1: se agregan `provenance` (`beta`, `demo`, `real`) y `entry.kind` (`phrase` o `sign`), la visibilidad de pose pasa a uint8 y los estados y revisiones salen del archivo hacia la base, porque cambian después de grabar.
 
+Cambios que salieron de las pruebas de concepto (todos entran en 1.1.0, porque ninguna toma real se ha guardado todavía con el esquema final):
+
+- `capture.device` es obligatorio con `width` y `height` de la imagen: la normalización v1 corrige la relación de aspecto con ellos (PC-04, hallazgo 4).
+- `capture.session_id` es obligatorio: la evaluación se parte por sesión de grabación (Historia 2.1).
+- `capture.extractor.name` dice qué motor produjo la toma: `mediapipe-holistic-tasks-vision`, `mediapipe-separados-tasks-vision` o `mediapipe-hand-tasks-vision` (PC-01, PC-06).
+- `entry.kind` suma `fingerspelling` (letra, número o palabra deletreada). Esas tomas usan el extractor de mano y guardan solo `dominant_hand` y su máscara; las capas `pose`, `face` y `face_blendshapes` son obligatorias solo para `phrase` y `sign` (PC-06).
+- `capture.calibration` (opcional): rostro neutral de la sesión (distancia ceja-ojo media) para la regla de cejas de AD-08.
+- Storage sirve las tomas como `application/gzip` y sin `Content-Encoding`, y el lector acepta ambos casos (PC-04, hallazgo 7).
+- La orientación de la cabeza (matriz de transformación facial) queda fuera de 1.1.0; agregarla será un cambio MENOR.
+
 ### JSON Schema (resumen)
 
 ```json
@@ -180,7 +193,7 @@ Cambios frente a la Fase 1: se agregan `provenance` (`beta`, `demo`, `real`) y `
       "type": "object",
       "required": ["entry_id", "variant_id", "kind", "gloss"],
       "properties": {
-        "kind": { "enum": ["phrase", "sign"] },
+        "kind": { "enum": ["phrase", "sign", "fingerspelling"] },
         "segments": { "type": "array", "items": { "$ref": "#/$defs/segment" } }
       }
     },
@@ -194,8 +207,11 @@ Cambios frente a la Fase 1: se agregan `provenance` (`beta`, `demo`, `real`) y `
     },
     "capture": {
       "type": "object",
-      "required": ["captured_at", "extractor", "frame_count", "timestamps_ms"],
-      "properties": { "frame_count": { "type": "integer", "minimum": 15, "maximum": 600 } }
+      "required": ["captured_at", "session_id", "device", "extractor", "frame_count", "timestamps_ms"],
+      "properties": {
+        "frame_count": { "type": "integer", "minimum": 5, "maximum": 600 },
+        "device": { "type": "object", "required": ["width", "height"] }
+      }
     },
     "landmarks": { "$ref": "#/$defs/landmarks" },
     "normalization": {
@@ -216,7 +232,7 @@ Cambios frente a la Fase 1: se agregan `provenance` (`beta`, `demo`, `real`) y `
 }
 ```
 
-El esquema completo vive en `packages/schema` y se publica con cada versión; un validador en `packages/codec` y otro en `ml/` rechazan archivos que no lo cumplan. El límite de 600 cuadros equivale a 20 s a 30 fps.
+El esquema completo vive en `packages/schema` y se publica con cada versión; un validador en `packages/codec` y otro en `ml/` rechazan archivos que no lo cumplan. El límite de 600 cuadros equivale a 20 s a 30 fps; el mínimo baja a 5 cuadros porque una repetición de letra dura ~0.9 s a 10 fps (PC-06).
 
 ## Pipeline de captura en el navegador
 
@@ -226,14 +242,14 @@ El mismo módulo `packages/capture` sirve para grabar en el Studio y para practi
 2. **Detección por cuadro.** Con `requestVideoFrameCallback` (o `requestAnimationFrame` como respaldo) se llama `detectForVideo(video, timestamp)`, delegado GPU y respaldo CPU. En la vista previa y en el Simulador corre el motor de modelos separados (AD-02). Al grabar en el Studio, la cámara se guarda como video con `MediaRecorder` sin analizar; al terminar, el video se reproduce pausándose en cada cuadro y Holistic con `outputFaceBlendshapes: true` extrae los landmarks. El video solo vive en memoria y se descarta tras extraer.
 3. **Buffer.** Los resultados se copian a arreglos `Float32Array` preasignados (anillo de 20 s), sin crear objetos por cuadro, para no provocar pausas del recolector de basura.
 4. **Dibujo.** Un `canvas` encima del video dibuja pose, manos y rostro con colores fijos por capa.
-5. **Verificación previa.** Sobre una ventana de 1 s se calculan encuadre (hombros y caderas visibles), detección de cada mano y rostro, y fps real; el botón de grabar se habilita cuando todo pasa.
-6. **Máquina de estados de la toma.** Inactivo, cuenta regresiva (3 s), grabando, fin. El fin se detecta por 0.5 s en pose neutra (manos abajo) o por botón.
+5. **Verificación previa.** Sobre una ventana de 1 s se calculan encuadre (hombros y caderas visibles), detección de cada mano y rostro, y fps real; el botón de grabar se habilita cuando todo pasa. La vista previa en vivo corre a ~8-10 fps en la laptop de la demo y alcanza para encuadrar; los 20 fps de NFR1 se exigen a la toma extraída, no a la vista previa (PC-01).
+6. **Máquina de estados de la toma.** Inactivo, cuenta regresiva (3 s), grabando, extrayendo, fin. Una toma dura 6 s y pide empezar y terminar con las manos abajo: en PC-04, 49 de 80 tomas de 5 s empezaron o acabaron con las manos arriba. La extracción de una toma corre mientras se graba la siguiente.
 7. **Codificación.** Un Web Worker cuantiza a int16, arma el JSON, lo comprime con `CompressionStream('gzip')` y calcula el sha256.
 8. **Envío.** El archivo sube a `samples/{signer_id}/{sample_id}.lsm.json.gz` en Storage y una llamada RPC crea la fila en `samples`. Sin red, el archivo queda en IndexedDB y se reintenta al volver la conexión. Por AD-11, el borrador se queda en el dispositivo y el archivo sube al enviarlo a revisión; si la toma se rechaza o se retira, se borra de Storage y la fila guarda su sha256.
 
 En el Simulador y el vocabulario los pasos 7 y 8 se sustituyen por la normalización y la inferencia locales, y los cuadros se descartan al terminar (NFR4).
 
-**Punto a comprobar:** correr MediaPipe dentro de un Web Worker liberaría el hilo principal, pero su soporte en workers de módulo no está claro en la documentación. La arquitectura arranca con detección en el hilo principal y codificación en worker; mover la detección es la prueba de concepto PC-02.
+**Detección en un Web Worker (PC-02, no se hizo).** Con AD-02 el Studio ya no extrae en vivo, así que el hilo principal no compite con la grabación; la detección se queda en el hilo principal y la codificación va en worker. Si el Simulador necesita liberar el hilo principal, se mide en la Historia 2.2.
 
 ## Pipeline de entrenamiento y exportación
 
@@ -242,11 +258,11 @@ El entrenamiento parte siempre de una versión publicada de paquete y produce un
 1. **Descarga.** `ml/` lee el manifiesto de la versión, baja las tomas y verifica cada sha256.
 2. **Normalización v1.** La misma de la Fase 1: origen en el punto medio de los hombros y escala por ancho de hombros; manos además en marco local (muñeca, escala muñeca a nudillo medio).
 3. **Rasgos por cuadro (****`feature_version`**** f1).** Pose de cintura arriba (25 puntos × 3 = 75), ambas manos en marco del cuerpo (126) y en marco local (126), 52 _blendshapes_ y 2 máscaras de mano: 381 valores. Del rostro se usan los _blendshapes_ y no los 478 puntos, que pesan mucho y dicen poco más para la gramática.
-4. **Remuestreo.** Cada toma se lleva a 64 cuadros por interpolación lineal.
-5. **Aumentos.** Espejo con intercambio de manos (para zurdos), escala y rotación ligeras, deformación temporal, caída aleatoria de cuadros y de una mano.
-6. **Modelos.** Uno para frases y otro para señas sueltas: Transformer pequeño (4 capas, dimensión 128) frente a GRU bidireccional (2 × 128); se elige el de mejor F1 con menos de 2 MB. Cada modelo tiene una clase "otra cosa" entrenada con movimientos sin significado.
+4. **Remuestreo.** Cada toma se lleva a 64 cuadros por interpolación lineal. La normalización usa `capture.device` para la relación de aspecto.
+5. **Aumentos.** Espejo con intercambio de manos (para zurdos), escala y rotación ligeras, deformación temporal, caída aleatoria de cuadros y de una mano, y **reducción a 10 fps con el rostro cada 3 cuadros**, para que el modelo vea lo mismo que en vivo (PC-01, PC-04).
+6. **Modelos.** Uno para frases y otro para señas sueltas: Transformer pequeño (4 capas, dimensión 128) frente a GRU bidireccional (2 × 128); se elige el de mejor F1 con menos de 2 MB. Cada modelo tiene una clase "otra cosa" entrenada con movimientos sin significado; en PC-04 fue la clase débil (20 tomas no bastan), así que el paquete beta lleva más y más variadas (señas sueltas ajenas, gestos, rascarse, acomodarse). Un tercer modelo, de deletreo y números, sigue AD-12.
 7. **Evaluación.** En la beta, partición por sesión de grabación; con datos reales, dejando fuera un señante a la vez. Se guardan exactitud, F1 macro y matriz de confusión.
-8. **Plantillas de retroalimentación.** Por cada entrada se calcula una trayectoria promedio alineada con DTW y su dispersión por capa (manos, trayectoria, rostro); de ahí salen los umbrales verde, amarillo y rojo.
+8. **Plantillas de retroalimentación.** Por cada entrada se calcula una trayectoria promedio alineada con DTW y su dispersión por capa (manos, trayectoria, rostro), con las tomas pasadas por la simulación en vivo; de ahí salen los umbrales verde, amarillo y rojo (AD-08).
 9. **Exportación.** ONNX (opset 17) con entrada fija `[1, 64, 381]`, plantillas en un binario float16 y un manifiesto de modelo.
 10. **Registro.** El artefacto sube a Storage en `models/{kind}/{version}/` y se crea la fila en `models`.
 
@@ -300,10 +316,11 @@ El Simulador y el modo vocabulario comparten `packages/inference`: segmentan la 
 ### Reconocimiento y retroalimentación
 
 1. **Segmentación.** Inicio cuando una mano sale de la pose neutra; fin tras 0.5 s de vuelta a ella. Una toma de menos de 0.4 s se ignora.
-2. **Clasificación.** La secuencia se normaliza, se remuestrea a 64 cuadros y pasa por el modelo; se acepta si la clase esperada tiene la mayor probabilidad y supera 0.6, y se rechaza si gana "otra cosa".
+2. **Clasificación.** La secuencia se normaliza, se remuestrea a 64 cuadros y pasa por el modelo; se acepta si la clase esperada tiene la mayor probabilidad y supera `minProb` (0.6 de inicio, hasta ~0.9 si "otra cosa" sigue fallando), y se rechaza si gana "otra cosa". Para respuestas deletreadas o numéricas se usa la verificación de AD-12.
 3. **Comparación con la plantilla.** Se alinea con DTW contra la plantilla de la entrada esperada y se calcula una distancia por capa: configuración de manos, trayectoria y ubicación, y rasgos no manuales (_blendshapes_ de cejas, ojos, boca y orientación de cabeza).
-4. **Mensaje.** Cada capa queda en verde, amarillo o rojo según `thresholds.json`. Los mensajes se generan con reglas sobre los rasgos no manuales que la frase declara; por ejemplo, si la frase pide cejas arriba y `browInnerUp` quedó bajo, se muestra "Sube las cejas: es una pregunta de sí o no".
-5. **Rendimiento.** Clasificación y DTW deben terminar en menos de 500 ms (NFR3) en un worker, con ONNX Runtime Web en WASM o WebGPU si el navegador lo ofrece.
+4. **Mensaje.** Cada capa queda en verde, amarillo o rojo según `thresholds.json`. Los mensajes se generan con reglas sobre los rasgos no manuales que la frase declara; por ejemplo, si la frase pide cejas arriba y la distancia ceja-ojo quedó por debajo de la calibración neutral, se muestra "Sube las cejas: es una pregunta de sí o no" y la frase cuenta como reconocida con corrección. La capa rostro solo se muestra junto con esa regla (AD-08).
+5. **Rendimiento.** Clasificación y DTW deben terminar en menos de 500 ms (NFR3) en un worker, con ONNX Runtime Web en WASM (AD-07). En PC-04 tardaron 33 a 94 ms después de bajar las manos; la respuesta llega ≈0.5 s después por la regla de fin (bajar `endHoldMs` a 0.3 s si se siente lento).
+6. **Calibración.** Al iniciar la sesión, la persona mira la cámara 2 s con el rostro neutral; de ahí sale su distancia ceja-ojo de referencia. Si el detector de manos va por debajo de 15 fps, la app pide deletrear más despacio (AD-12).
 
 ### Diálogos
 
@@ -338,9 +355,9 @@ La regla de privacidad es simple: del estudiante nunca sale nada, y de quien con
 
 | Nivel | Qué se prueba | Herramienta |
 |---|---|---|
-| Unidad TS | Codec, normalización, segmentación, DTW, máquina de diálogo, programación de tarjetas | Vitest |
+| Unidad TS | Codec, normalización, segmentación, DTW, máquina de diálogo, programación de tarjetas | `node:test` (Node 22.18+ ejecuta TypeScript directo; así se hizo en las pruebas de concepto) |
 | Unidad Python | Lectura de tomas, normalización, rasgos, exportación | pytest |
-| Contrato TS y Python | Misma salida sobre `fixtures/golden/` con tolerancia 1e-5 | Vitest y pytest en la CI |
+| Contrato TS y Python | Misma salida sobre `fixtures/golden/` con tolerancia 1e-5 | `node:test` y pytest en la CI |
 | Base de datos | Una prueba por rol y por función de transición, incluidos los intentos prohibidos | pgTAP con la CLI de Supabase |
 | Paridad de modelo | La salida de ONNX en el navegador coincide con PyTorch sobre las mismas tomas | Playwright con una toma grabada como entrada |
 | Extremo a extremo | Grabar con una cámara simulada (video de prueba), revisar, publicar, descargar y practicar | Playwright con `--use-file-for-fake-video-capture` en Chromium |
@@ -348,20 +365,22 @@ La regla de privacidad es simple: del estudiante nunca sale nada, y de quien con
 
 ## Riesgos técnicos y siguiente paso
 
-Cuatro pruebas de concepto cortas deben hacerse antes de la Historia 1.1, porque cada una puede cambiar una decisión de arriba.
+Las pruebas de concepto se hicieron antes de la Historia 1.1, porque cada una podía cambiar una decisión de arriba. Todas están cerradas.
 
 | ID | Prueba de concepto | Qué decide | Criterio de éxito |
 |---|---|---|---|
 | PC-01 | Holistic Landmarker en Chrome y Edge con la versión fijada, con _blendshapes_ activos | Si AD-02 se sostiene | **Cerrada 2026-12-09:** 8 fps en vivo; AD-02 cambia a extracción posterior en el Studio y modelos separados en vivo ([resultado](../tickets/epic-pruebas-de-concepto/pc-01-resultado.md)) |
-| PC-02 | MediaPipe dentro de un Web Worker | Dónde corre la detección | Funciona sin pérdida de fps; si no, se queda en el hilo principal |
-| PC-03 | Codec de toma de 5 s | AD-05 | Menos de 1 MB y error de cuantización menor a 0.0001 |
-| PC-04 | Modelo mínimo con 3 frases y 20 tomas cada una, de punta a punta hasta ONNX en el navegador | AD-07 y AD-08 | Paridad con PyTorch y respuesta menor a 500 ms |
+| PC-02 | MediaPipe dentro de un Web Worker | Dónde corre la detección | **No se hizo (2026-12-13):** con la extracción posterior de AD-02 deja de ser urgente; la detección se queda en el hilo principal y se vuelve a ver en la Historia 2.2 si hace falta |
+| PC-03 | Codec de toma de 5 s | AD-05 | **Cerrada 2026-12-09:** 457 KB y error 5e-5; AD-05 se sostiene ([resultado](../tickets/epic-pruebas-de-concepto/pc-03-resultado.md)) |
+| PC-04 | Modelo mínimo con 3 frases y 20 tomas cada una, de punta a punta hasta ONNX en el navegador | AD-07 y AD-08 | **Cerrada 2026-12-13:** paridad 1.2e-7, 5.7 ms p50, 7 de 7 frases en vivo; AD-07 solo WASM y AD-08 con umbrales en vivo y medida ceja-ojo ([resultado](../tickets/epic-pruebas-de-concepto/pc-04-resultado.md)) |
+| PC-05 | Roles en el JWT con Supabase local y pgTAP | AD-04 | **Cerrada 2026-12-09:** AD-04 se sostiene con rol desde `invitations` e `is_demo` en el JWT; nace AD-11 ([resultado](../tickets/epic-pruebas-de-concepto/pc-05-resultado.md)) |
+| PC-06 | Alfabeto manual y números en secuencia | Deletreo | **Cerrada 2026-12-13:** letras 82 % por repetición entre sesiones; transcribir libre falla, verificar contra lo esperado funciona; nace AD-12 ([resultado](../tickets/epic-pruebas-de-concepto/pc-06-resultado.md)) |
 
 Otros riesgos:
 
 - **Un solo señante.** El modelo puede fallar con otra persona en la demo; mitigación en el PRD (30 tomas variadas por frase y ensayo con otra persona).
 - **Equipos lentos.** En la laptop de la demo Holistic da 8 fps en vivo y los modelos separados ~10 fps; el Simulador trabaja a 10 fps y el Studio extrae después (una toma de 5 s tarda unos 30 s). En celulares de gama baja puede ser menos; la grabación del Studio se limita a laptop.
-- **Límites de capa gratuita de Supabase.** 1 GB de Storage no alcanza para todas las tomas (≈1.25 GB); se mitiga con AD-11 (solo tomas publicadas en la nube, R2 si crece). Además: pausa tras 7 días sin uso, sin respaldos automáticos y correo de Auth limitado a 2 por hora (hace falta SMTP propio para invitar al DIF). Ver [PC-05](../tickets/epic-pruebas-de-concepto/pc-05-resultado.md).
+- **Límites de capa gratuita de Supabase.** 1 GB de Storage queda justo (0.75 a 0.9 GB medidos); se mitiga con AD-11 (solo tomas publicadas en la nube, R2 si crece). Además: pausa tras 7 días sin uso, sin respaldos automáticos y correo de Auth limitado a 2 por hora (hace falta SMTP propio para invitar al DIF). Ver [PC-05](../tickets/epic-pruebas-de-concepto/pc-05-resultado.md).
 - **Cambios de API de MediaPipe.** Versión fijada y modelo servido desde la app, sin depender de la CDN.
 
-**Siguiente paso.** En el BMAD Method sigue la revisión del Product Owner (validar PRD y arquitectura juntos) y dividir las épicas en historias listas para desarrollo, empezando por las pruebas PC-01 a PC-04 y la Historia 1.1. Para escribir código hace falta un repositorio, que crearía solo con tu aprobación.
+**Siguiente paso.** Con las pruebas cerradas, sigue la Historia 1.1 (base del proyecto). Las historias de las Épicas 1 y 2 ya incorporan lo aprendido (2026-12-13).
