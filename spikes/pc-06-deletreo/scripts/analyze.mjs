@@ -17,7 +17,7 @@ const dataDir = fileURLToPath(new URL("../data/", import.meta.url));
 const args = process.argv.slice(2);
 const name = args.find((a) => !a.startsWith("--"));
 if (!name) {
-  console.error("Uso: npm run analyze -- <archivo en data/> [--ventana=300] [--instantes=3] [--sostener=150] [--umbral-doble=0.8] [--epocas=40]");
+  console.error("Uso: npm run analyze -- <archivo en data/> [--ventana=300] [--instantes=3] [--sostener=150] [--umbral-doble=0.8] [--epocas=25]");
   process.exit(1);
 }
 const flag = (key, fallback) => {
@@ -31,7 +31,7 @@ const decoder = { ...d, window, holdMs: flag("sostener", d.holdMs), doubleThresh
 // Solo el nombre del archivo: siempre se lee dentro de data/.
 const ds = await readDataset(new Uint8Array(await readFile(join(dataDir, basename(name)))));
 const { evaluation, model } = await trainAndEvaluate(ds, {
-  train: { epochs: flag("epocas", 40), onEpoch: (e) => process.stdout.write(e % 10 === 0 ? `época ${e}\n` : "") },
+  train: { epochs: flag("epocas", 25), onEpoch: (e) => process.stdout.write(e % 10 === 0 ? `época ${e}\n` : "") },
   examples: { ...DEFAULT_EXAMPLES, window },
   decoder,
 });

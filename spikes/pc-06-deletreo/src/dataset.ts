@@ -105,6 +105,12 @@ export interface ExampleOptions {
    * suben la mano: etiquetar esos cuadros como "nada" le enseña al modelo a ignorar la letra.
    */
   noneMinShape: number;
+  /**
+   * Giros de la mano en el plano de la imagen (radianes) para aumentar los datos: cada repetición
+   * se copia girada alrededor de la muñeca. Entre la ronda 1 y la 2 de SD la mano cambió de
+   * inclinación y distancia; con ±0.15 rad (≈ 9°) las letras de la ronda 2 pasan de 75 % a 82-84 %.
+   */
+  rotations: number[];
 }
 
 export const DEFAULT_EXAMPLES: ExampleOptions = {
@@ -115,6 +121,7 @@ export const DEFAULT_EXAMPLES: ExampleOptions = {
   seed: 3,
   splices: 2,
   noneMinShape: 0.4,
+  rotations: [-0.15, 0.15],
 };
 
 /** Índices de cuadros con mano cuyo tiempo cae en [from, to] de la duración. */
@@ -236,9 +243,29 @@ export function spliceExamples(segments: Segment[], count: number, opts: Example
   return out;
 }
 
+/** La mano girada `angle` radianes alrededor de la muñeca, en el plano de la imagen (z no cambia). */
+export function rotateHand(lm: number[], angle: number): number[] {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const [wx, wy] = [lm[0], lm[1]];
+  const out = lm.slice();
+  for (let i = 0; i < lm.length; i += 3) {
+    const x = lm[i] - wx;
+    const y = lm[i + 1] - wy;
+    out[i] = wx + c * x - s * y;
+    out[i + 1] = wy + s * x + c * y;
+  }
+  return out;
+}
+
+export function rotateSegment(seg: Segment, angle: number): Segment {
+  return { ...seg, frames: seg.frames.map((f) => ({ t: f.t, lm: f.lm && rotateHand(f.lm, angle) })) };
+}
+
 export function examples(segments: Segment[], opts: ExampleOptions = DEFAULT_EXAMPLES): Example[] {
   const rand = rng(opts.seed);
-  const single = segments.flatMap((s) => examplesFromSegment(s, opts, rand));
+  const rotated = opts.rotations.flatMap((a) => segments.map((s) => rotateSegment(s, a)));
+  const single = [...segments, ...rotated].flatMap((s) => examplesFromSegment(s, opts, rand));
   return [...single, ...spliceExamples(segments, segments.length * opts.splices, opts, rand)];
 }
 
