@@ -12,7 +12,8 @@ import { decodeFrames, DEFAULT_DECODER, type DecoderOptions } from "./decoder.ts
 import { argmax, train, type Mlp, type TrainOptions } from "./mlp.ts";
 import { rng } from "./mlp.ts";
 import type { HandFrame } from "./hand.ts";
-import { allowedClasses, CLASSES, entryById, modeOf, spell, type Mode } from "./vocab.ts";
+import { allowedClasses, CLASSES, entryById, LETTERS, modeOf, spell, type Mode } from "./vocab.ts";
+import { verifyFrames } from "./verify.ts";
 
 export interface Confusion {
   truth: string;
@@ -47,6 +48,12 @@ export interface WordResult {
   letters: number;
   lettersOk: number; // letras de la palabra menos la distancia de edición
   examples: { expected: string; got: string }[];
+  /** Verificación contra la palabra esperada (verify.ts). */
+  verified: number; // palabras con todas las letras bien
+  unitsOk: number; // letras dadas por buenas
+  /** Misma seña, pero se esperaba otra palabra con una letra cambiada al azar: ¿la da por buena? */
+  swapped: number;
+  swappedAccepted: number;
 }
 
 export interface Evaluation {
@@ -219,19 +226,35 @@ export function wordTest(
   const byEntry = new Map<string, Segment[]>();
   for (const s of test) byEntry.set(s.entry, [...(byEntry.get(s.entry) ?? []), s]);
   const rand = rng(5);
-  const r: WordResult = { words: 0, exact: 0, letters: 0, lettersOk: 0, examples: [] };
+  const r: WordResult = { words: 0, exact: 0, letters: 0, lettersOk: 0, examples: [], verified: 0, unitsOk: 0, swapped: 0, swappedAccepted: 0 };
+  const classify = classifier(model, "deletreo");
+  const allowed = allowedClasses("deletreo");
   for (let round = 0; round < rounds; round++) {
     for (const w of words) {
       const letters = spell(w);
       const groups = letters.map((l) => byEntry.get(l));
       if (groups.some((g) => !g)) continue;
       const frames = composeWord(groups.map((g) => g![Math.floor(rand() * g!.length)]));
-      const got = decodeFrames(frames, classifier(model, "deletreo"), decoder).labels();
+      const got = decodeFrames(frames, classify, decoder).labels();
       r.words++;
       if (got.join("") === letters.join("")) r.exact++;
       else if (r.examples.length < 8) r.examples.push({ expected: w, got: got.join("") });
       r.letters += letters.length;
       r.lettersOk += letters.length - Math.min(letters.length, editDistance(got, letters));
+      const v = verifyFrames(frames, classify, w, "deletreo", allowed, { window: decoder.window ?? DEFAULT_DECODER.window });
+      if (v?.ok) r.verified++;
+      r.unitsOk += v?.correct ?? 0;
+      // Una letra cambiada por otra al azar (distinta de sus vecinas): la verificación debe marcarla.
+      const k = Math.floor(rand() * letters.length);
+      const others = LETTERS.filter((l) => l !== letters[k] && l !== letters[k - 1] && l !== letters[k + 1]);
+      const wrong = letters.slice();
+      wrong[k] = others[Math.floor(rand() * others.length)];
+      const vw = verifyFrames(frames, classify, wrong.join(""), "deletreo", allowed, { window: decoder.window ?? DEFAULT_DECODER.window });
+      const unit = vw?.units.length === wrong.length ? vw.units[k] : undefined;
+      if (vw && unit) {
+        r.swapped++;
+        if (unit.ok) r.swappedAccepted++;
+      }
     }
   }
   return r.words > 0 ? r : undefined;

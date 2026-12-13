@@ -3,7 +3,7 @@
  * Pegamento con la cámara y el DOM; la lógica vive en los demás módulos (con pruebas).
  */
 import { DrawingUtils, HandLandmarker, type NormalizedLandmark } from "@mediapipe/tasks-vision";
-import { emptyDataset, readDataset, splitBurst, writeDataset, counts, type Dataset, type Segment } from "./dataset.ts";
+import { emptyDataset, readDataset, splitBurst, writeDataset, counts, type Attempt, type Dataset, type Segment } from "./dataset.ts";
 import { Decoder } from "./decoder.ts";
 import { createDetector, type Delegate, type Detector } from "./detector.ts";
 import { classifier, trainAndEvaluate, type Evaluation } from "./evaluate.ts";
@@ -12,7 +12,8 @@ import { Mlp, type MlpJson } from "./mlp.ts";
 import { attemptCorrect, buildReport } from "./report.ts";
 import { getItem, removeItem, setItem } from "./store.ts";
 import { forEachFrame, recordVideo } from "./video.ts";
-import { ENTRIES, entryById, type Mode } from "./vocab.ts";
+import { allowedClasses, ENTRIES, entryById, type Mode } from "./vocab.ts";
+import { describeVerification, verifyFrames, type Verification } from "./verify.ts";
 import { featureSize } from "./window.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -101,7 +102,14 @@ function renderReport() {
     { browser: browserName(navigator.userAgent), gpu, delegate: detector?.delegate ?? "–", liveFps: liveFps(), inferenceMs },
     ds,
     evaluation,
+    model ? ds.attempts.map((a) => checkAttempt(model!, a)) : undefined,
   );
+}
+
+/** Verifica un intento contra lo esperado con el modelo actual (vacío = sin verificación). */
+function checkAttempt(m: Mlp, a: Pick<Attempt, "mode" | "expected" | "frames">): Verification | null {
+  if (!a.expected) return null;
+  return verifyFrames(a.frames, classifier(m, a.mode), a.expected, a.mode, allowedClasses(a.mode));
 }
 
 ui.copy.addEventListener("click", async () => {
@@ -483,7 +491,13 @@ async function finishAttempt() {
     const n = d.number();
     return n.ok ? ` = ${n.value} (${n.form})` : ` (${n.reason})`;
   })() : "";
-  setStatus(ui.attemptStatus, `Reconocido: "${attempt.recognized}"${extra}. ${attempt.expected ? (ok ? "✅ Correcto." : `❌ Se esperaba "${attempt.expected}".`) : ""}`, ok ? "ok" : "bad");
+  const v = model ? checkAttempt(model, attempt) : null;
+  const check = v ? ` Verificación contra lo esperado: ${describeVerification(v)}.` : "";
+  setStatus(
+    ui.attemptStatus,
+    `Reconocido: "${attempt.recognized}"${extra}. ${attempt.expected ? (ok ? "✅ Correcto." : `❌ Se esperaba "${attempt.expected}".`) : ""}${check}`,
+    ok || v?.ok ? "ok" : "bad",
+  );
 }
 
 // ------------------------------------------------------------ exportar, importar, borrar

@@ -9,7 +9,8 @@ import { classifier, editDistance, evaluateModel, percentile, suggestThreshold, 
 import type { Mlp } from "./mlp.ts";
 import { attemptCorrect, buildReport, compactMatrix } from "./report.ts";
 import { synthDataset, synthFrames, synthSegment } from "./synthetic.ts";
-import { CLASSES, entryById, ENTRIES } from "./vocab.ts";
+import { allowedClasses, CLASSES, entryById, ENTRIES } from "./vocab.ts";
+import { describeVerification, verifyFrames } from "./verify.ts";
 
 const IDS = ["S", "A", "L", "M", "Z", "J", "B", "doble:L", "doble:S", "3", "1", "30", "12"];
 let model: Mlp;
@@ -131,4 +132,60 @@ test("palabras armadas con repeticiones de prueba y distancia de edición", () =
   const text = buildReport({ browser: "x", gpu: "y", delegate: "GPU", liveFps: 10, inferenceMs: 0.1 }, ds, { ...evaluation, words: wrong });
   assert.ok(text.includes('LAZ → "LA"'));
   assert.ok(text.includes("Palabras armadas"));
+  assert.ok(text.includes("Verificando contra la palabra esperada"));
+  assert.ok(r.verified >= 3 && r.unitsOk <= r.letters, `verificadas ${r.verified}`);
+  assert.equal(r.swapped, 4);
+  assert.ok(r.swappedAccepted <= 1, `letras cambiadas aceptadas ${r.swappedAccepted}`);
+});
+
+test("verificar contra lo esperado: da por buena la palabra correcta y señala la letra que no es", () => {
+  const frames = synthFrames(
+    [
+      { label: "S", holdMs: 450 },
+      { label: "A", holdMs: 450 },
+      { label: "L", holdMs: 900, double: true },
+      { label: "A", holdMs: 450 },
+    ],
+    41,
+  );
+  const letters = allowedClasses("deletreo");
+  const ok = verifyFrames(frames, classifier(model, "deletreo"), "Salla", "deletreo", letters)!;
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.units.map((u) => u.expected), ["S", "A", "doble:L", "A"]);
+  assert.ok(ok.units[2].lateral! > 0.8);
+  assert.equal(describeVerification(ok), "4/4 ✅");
+
+  const bad = verifyFrames(frames, classifier(model, "deletreo"), "SAMA", "deletreo", letters)!;
+  assert.equal(bad.ok, false);
+  assert.equal(bad.correct, 3);
+  assert.equal(describeVerification(bad), "3/4 · M parece L");
+
+  const noDrag = verifyFrames(synthFrames([{ label: "L", holdMs: 600 }], 42), classifier(model, "deletreo"), "LL", "deletreo", letters)!;
+  assert.equal(describeVerification(noDrag), "0/1 · doble:L sin arrastre");
+  assert.equal(verifyFrames(frames, classifier(model, "deletreo"), "123", "deletreo", letters), null);
+  assert.equal(describeVerification(null), "–");
+});
+
+test("verificar un número acepta sus dos formas", () => {
+  const numbers = allowedClasses("numero");
+  for (const [poses, seed] of [[["30", "1"], 43], [["3", "1"], 44]] as const) {
+    const frames = synthFrames(poses.map((label) => ({ label, holdMs: 500 })), seed);
+    const v = verifyFrames(frames, classifier(model, "numero"), "31", "numero", numbers)!;
+    assert.equal(v.ok, true, describeVerification(v));
+    assert.deepEqual(v.units.map((u) => u.expected), [...poses]);
+  }
+  const wrong = verifyFrames(synthFrames([{ label: "12", holdMs: 500 }], 45), classifier(model, "numero"), "31", "numero", numbers)!;
+  assert.equal(wrong.ok, false);
+});
+
+test("el reporte agrega la verificación de cada intento", () => {
+  const attempts = [
+    { at: "", mode: "deletreo" as const, expected: "Sala", recognized: "SAL", fps: 12, letterLatencyMs: [300], frames: [] },
+    { at: "", mode: "deletreo" as const, expected: "", recognized: "A", fps: 12, letterLatencyMs: [300], frames: [] },
+  ];
+  const checks = [{ ok: true, correct: 4, total: 4, units: [] }, null];
+  const text = buildReport({ browser: "x", gpu: "y", delegate: "GPU", liveFps: 10, inferenceMs: 0.1 }, { ...ds, attempts }, evaluation, checks);
+  assert.ok(text.includes("| Verificación |"));
+  assert.ok(text.includes("| 4/4 ✅ |"));
+  assert.ok(text.includes("Deletreo: 0 de 2, verificados 1"));
 });

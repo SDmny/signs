@@ -5,6 +5,7 @@ import { counts, type Attempt, type Dataset } from "./dataset.ts";
 import type { Evaluation, ModeResult, SequenceResult } from "./evaluate.ts";
 import { parseNumber } from "./numbers.ts";
 import { ENTRIES, spell } from "./vocab.ts";
+import { describeVerification, type Verification } from "./verify.ts";
 
 export interface Environment {
   browser: string;
@@ -116,6 +117,9 @@ function evaluationSection(e: Evaluation): string[] {
           `Palabras armadas con repeticiones de prueba (${e.words.words}, nombres como SANDRA o XIMENA): ${e.words.exact} exactas (${pct(e.words.exact, e.words.words)}), ${pct(e.words.lettersOk, e.words.letters)} de las letras bien. ` +
             (e.words.examples.length > 0 ? `Errores: ${e.words.examples.map((x) => `${x.expected} → "${x.got}"`).join(", ")}.` : ""),
           "",
+          `Verificando contra la palabra esperada (alineación forzada): ${e.words.verified} de ${e.words.words} palabras con todas las letras bien (${pct(e.words.verified, e.words.words)}), ${pct(e.words.unitsOk, e.words.letters)} de las letras bien. ` +
+            `Si se esperaba otra letra (cambiada al azar), la dio por buena ${e.words.swappedAccepted} de ${e.words.swapped} veces.`,
+          "",
         ]
       : []),
     `Arrastre lateral (palmas): letras sencillas p50 ${p(l.singles, 50)}, p95 ${p(l.singles, 95)}; dobles p5 ${p(l.doubles, 5)}, p50 ${p(l.doubles, 50)}. Umbral sugerido: ${l.suggested === null ? "–" : fmt(l.suggested, 2)}.`,
@@ -123,27 +127,33 @@ function evaluationSection(e: Evaluation): string[] {
   ];
 }
 
-function attemptsSection(attempts: Attempt[]): string[] {
+function attemptsSection(attempts: Attempt[], checks?: (Verification | null)[]): string[] {
   if (attempts.length === 0) return ["### Intentos en vivo", "", "Todavía no hay intentos.", ""];
   const rows = attempts.map((a, i) => {
     const lat = a.letterLatencyMs.length === 0 ? Number.NaN : a.letterLatencyMs.reduce((x, y) => x + y, 0) / a.letterLatencyMs.length;
-    return `| ${i + 1} | ${a.mode} | ${a.expected} | ${a.recognized || "(nada)"} | ${attemptCorrect(a) ? "✅" : "❌"} | ${fmt(a.fps)} | ${fmt(lat, 0)} |`;
+    const v = checks ? ` ${describeVerification(checks[i] ?? null)} |` : "";
+    return `| ${i + 1} | ${a.mode} | ${a.expected} | ${a.recognized || "(nada)"} | ${attemptCorrect(a) ? "✅" : "❌"} |${v} ${fmt(a.fps)} | ${fmt(lat, 0)} |`;
   });
   const summary = (["deletreo", "numero"] as const).map((m) => {
     const list = attempts.filter((a) => a.mode === m);
-    return `${m === "deletreo" ? "Deletreo" : "Números"}: ${list.filter(attemptCorrect).length} de ${list.length}`;
+    const verified = checks ? `, verificados ${list.filter((a) => checks[attempts.indexOf(a)]?.ok).length}` : "";
+    return `${m === "deletreo" ? "Deletreo" : "Números"}: ${list.filter(attemptCorrect).length} de ${list.length}${verified}`;
   });
   return [
     `### Intentos en vivo (${summary.join(" · ")}; meta: 8 de 10)`,
     "",
-    "| # | Modo | Esperado | Reconocido | ¿Bien? | fps | Latencia media por letra (ms) |",
-    "|---|---|---|---|---|---|---|",
+    checks
+      ? "| # | Modo | Esperado | Reconocido | ¿Bien? | Verificación | fps | Latencia media por letra (ms) |"
+      : "| # | Modo | Esperado | Reconocido | ¿Bien? | fps | Latencia media por letra (ms) |",
+    checks ? "|---|---|---|---|---|---|---|---|" : "|---|---|---|---|---|---|---|",
     ...rows,
     "",
+    ...(checks ? ["Verificación: compara cada intento contra lo esperado con el modelo actual (alineación forzada), letra por letra.", ""] : []),
   ];
 }
 
-export function buildReport(env: Environment, ds: Dataset, evaluation: Evaluation | null): string {
+/** `checks`: verificación de cada intento contra lo esperado (verify.ts), si hay modelo. */
+export function buildReport(env: Environment, ds: Dataset, evaluation: Evaluation | null, checks?: (Verification | null)[]): string {
   return [
     "## PC-06 · Reporte",
     "",
@@ -153,6 +163,6 @@ export function buildReport(env: Environment, ds: Dataset, evaluation: Evaluatio
     "",
     ...datasetSection(ds),
     ...(evaluation ? evaluationSection(evaluation) : ["### Exactitud", "", "Todavía no se entrena el modelo.", ""]),
-    ...attemptsSection(ds.attempts),
+    ...attemptsSection(ds.attempts, checks),
   ].join("\n");
 }

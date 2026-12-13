@@ -1,6 +1,6 @@
 # PC-06 · Resultado: deletreo y números en el navegador
 
-Estado: **en curso** (2026-12-12; rondas 1 y 2 de SD grabadas; faltan los intentos en vivo con los ajustes nuevos). Prototipo en [`spikes/pc-06-deletreo/`](../../../../spikes/pc-06-deletreo/). Falta que SD grabe las ráfagas y haga los intentos en vivo; las secciones "Mediciones" y "Decisión" se llenan con su reporte.
+Estado: **decisión propuesta** (2026-12-13; rondas 1 y 2 de SD grabadas e intentos en vivo hechos; falta la aprobación de SD). Prototipo en [`spikes/pc-06-deletreo/`](../../../../spikes/pc-06-deletreo/). Falta que SD grabe las ráfagas y haga los intentos en vivo; las secciones "Mediciones" y "Decisión" se llenan con su reporte.
 
 ## Qué se construyó
 
@@ -13,7 +13,7 @@ Estado: **en curso** (2026-12-12; rondas 1 y 2 de SD grabadas; faltan los intent
 
 ## Comprobado en la CI y en el contenedor (datos inventados, sin persona)
 
-- 36 pruebas de unidad (`node --test`); cobertura de líneas de la lógica de PC-06 entre 98.7 % y 100 % por archivo.
+- 44 pruebas de unidad (`node --test`); cobertura de líneas de la lógica de PC-06 entre 98.7 % y 100 % por archivo.
 - Con manos inventadas (cada clase una forma al azar, letras con trazo, dobles arrastradas): 100 % por repetición, palabra "SALLZMMA" decodificada sin bajar la mano (incluye **MM**, una doble nunca grabada) y 31 en las dos formas. Esto solo prueba que el código funciona; no dice nada de la LSM real.
 - Hallazgo ya visible con datos inventados: una **doble de letra con movimiento** (ZZ) no se detecta si el arrastre empieza justo al terminar el trazo, porque el ancla del arrastre exige que la mano esté quieta. En las instrucciones se pide una pausa breve antes de arrastrar.
 - Prueba de humo en Chromium con cámara simulada: el detector de manos carga con CPU, una ráfaga de 20 s se graba en vivo (14.6 fps sin GPU) y con video (extracción 68 s), se entrena con datos importados y la exportación se vuelve a leer.
@@ -74,14 +74,47 @@ Cambios tras la ronda 2:
 
 Lo que no se resolvió: las palabras armadas con la ronda 2 casi no salen, porque cada letra queda con 0.3 s y 3 cuadros a 10 fps. Si la persona deletrea así de rápido, el decodificador necesita más cuadros por segundo o letras sostenidas un poco más. Esto se decide con los intentos en vivo.
 
-Pendiente: los intentos en vivo con el modelo entrenado con las dos rondas (el reporte del 12 trae los 4 intentos del día 9): nombre ×10, edad en sus dos formas ×10, una doble no grabada y una palabra con movimiento.
+### Intentos en vivo de SD (2026-12-13)
 
-## Decisión (propuesta preliminar, se confirma con las mediciones)
+Modelo entrenado con las dos rondas. Chrome, detector de manos con CPU. Durante los intentos el detector dio **8 a 13 fps** (los 4 intentos de HOLA del día 9 iban a 15-17 fps).
 
-- **Un tercer modelo, pequeño, solo de la mano dominante**, separado del modelo de señas sueltas (GRU de 381 rasgos de PC-04). Razones: otra segmentación (por sostener, no por pose neutra), otra entrada (63 valores por cuadro, sin rostro ni cuerpo) y otro ritmo (letras de 0.3 a 0.6 s). Corre sobre el `HandLandmarker` que el Simulador ya usa en el modo "separados" (AD-02), así que no agrega detección; el clasificador tarda ~0.06 ms por cuadro en el contenedor de desarrollo (sin GPU).
-- **Segmentación:** ventana de 0.45 s, sostener 0.15 s, nada en los primeros 0.2 s tras aparecer la mano; la misma letra solo se repite si la mano sale del cuadro; doble = arrastre lateral de más de 0.8 palmas con la forma sostenida (calibrado con la ronda 1).
-- **Un solo modelo para letras y números, con máscara por tipo de respuesta**: el diálogo declara `deletreo` o `numero` y el modelo solo puede elegir entre esas clases. Así no se confunde la O con el 0 ni la V con el 2.
-- **Studio:** el paquete "Deletreo y números" se graba en ráfagas y se guarda solo con la mano.
+| Esperado | Intentos | Exactos | Qué escribió |
+|---|---|---|---|
+| MARIPOSA | 4 | 0 | ARIPCSA, MARIPOTSA, MARIJ, MARIPCSA |
+| MANO | 2 | 0 | ÑMAVUO, MAÑDCO |
+| DIA | 1 | 1 | DIA |
+| TUNA | 8 | 1 | TUNÑA, TUNÑ, TUÑA, UÑ, TUAÑNA, TUQNA, TUMNA, TUNA |
+| 31 | 3 | 2 | 80 80 0, 3 1 ✅, 30 1 ✅ |
+
+Deletreo libre: **2 de 15** palabras exactas, lejos de la meta de 8 de 10. Los números salieron 2 de 3, en sus dos formas. Los errores tienen un patrón claro:
+
+- **Letras de más en las transiciones.** Al pasar de una letra a otra la mano se mueve, y el modelo (que solo vio letras sueltas) lo lee como una letra con movimiento: de N a A sale Ñ (TUNÑA, MAÑDCO), de O a S sale una T, de una forma a otra pasa por C (MARIPCSA).
+- **Letras que se pierden** cuando duran 2 o 3 cuadros (a 10 fps).
+- 8 de 15 quedan a una letra de lo esperado.
+
+### Verificar contra la respuesta esperada
+
+En el simulador siempre se sabe qué se debía señar. En vez de transcribir libre y comparar el texto, la página ahora **alinea la respuesta esperada con las probabilidades de cada cuadro** (alineación forzada, como en las apps que califican la pronunciación) y califica cada letra en su tramo: bien si es la más probable del tramo o pasa de 30 %; si no, dice qué parece ("N parece Ñ"). Las dobles además deben arrastrarse; los números prueban sus dos formas (`spikes/pc-06-deletreo/src/verify.ts`, columna "Verificación" del reporte).
+
+Con las palabras armadas de la ronda 2 (modelo de la ronda 1, lo más difícil):
+
+| Medida | Transcribir libre | Verificar contra lo esperado |
+|---|---|---|
+| Palabras con todas las letras bien | 1 de 60 (2 %) | 20 de 60 (33 %) |
+| Letras bien | 48 % | 79 % |
+| Letra equivocada dada por buena (se esperaba otra letra al azar) | – | 2 de 60 (3 %) |
+| Letra equivocada pero parecida (N por Ñ, U por Z) dada por buena | – | ~25 % |
+
+Con el modelo de la ronda 2 y las palabras de la ronda 1: 72 % de palabras y 94 % de letras. Los 4 intentos de HOLA del día 9: 2 de 4 exactos, 2 de 4 verificados (en los otros, la H se seña mientras sube la mano).
+
+## Decisión (propuesta, 2026-12-13)
+
+1. **Un tercer modelo, pequeño, solo de la mano dominante**, separado del modelo de señas sueltas (GRU de 381 rasgos de PC-04). Razones: otra segmentación, otra entrada (63 valores por cuadro, sin rostro ni cuerpo) y otro ritmo (letras de 0.3 a 0.6 s). Corre sobre el `HandLandmarker` que el Simulador ya usa en el modo "separados" (AD-02); el clasificador tarda 0.05 ms por cuadro en la laptop de SD.
+2. **Un solo modelo para letras y números, con máscara por tipo de respuesta** (`deletreo` o `numero`), para no confundir la O con el 0 ni la V con el 2.
+3. **El Simulador verifica contra la respuesta esperada, letra por letra; no transcribe libre.** El feedback es "3 de 4 letras: la N parece Ñ". La transcripción libre del decodificador se queda solo como texto en pantalla mientras se seña. Esto cambia la meta de la historia: en vez de "8 de 10 palabras exactas", "8 de 10 palabras verificadas" y menos de 5 % de letras equivocadas dadas por buenas.
+4. **Studio: además de letras sueltas, grabar palabras deletreadas.** Las letras sueltas no enseñan las transiciones, que es donde están los errores en vivo. Los sistemas de deletreo de la industria y la academia (por ejemplo ChicagoFSWild o el concurso de deletreo de Google en Kaggle, 2023) se entrenan con palabras completas. Propuesta: unas 30 palabras o nombres × 3 tomas, solo mano (~10 KB cada una, < 1 MB en total). Siguen las ráfagas de letras sueltas para tener todas las clases.
+5. **Mínimo de 15 fps para deletrear.** A 10 fps una letra rápida tiene 2 o 3 cuadros. Con batería la laptop de SD baja a 10 fps; el Simulador debe avisar si el detector va por debajo de 15 fps y pedir deletrear más despacio.
+6. **Segmentación y doble** como quedaron tras la ronda 2: ventana de 0.45 s, sostener 0.15 s, nada en los primeros 0.2 s tras aparecer la mano; doble = arrastre lateral de más de 0.8 palmas.
 
 ## Aprobación
 
