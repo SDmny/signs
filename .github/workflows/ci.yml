@@ -196,7 +196,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm exec supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
-          pnpm exec supabase db push --password "$SUPABASE_DB_PASSWORD"
+          pnpm exec supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --yes
 
   # PC-01: la página de captura compila, pasa el revisor de tipos y, en un Chromium
   # sin pantalla con cámara simulada, carga MediaPipe y guarda una toma legible.
