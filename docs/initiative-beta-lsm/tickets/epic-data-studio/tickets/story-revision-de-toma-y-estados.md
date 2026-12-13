@@ -17,7 +17,7 @@ risk: medium
 
 ## Description
 
-El autor revisa cada toma junto al video maestro y decide si sirve, para que solo datos buenos entren al paquete. Crea el visor de esqueleto de `packages/ui` y las primeras funciones de transición.
+El autor revisa cada toma junto al video maestro y decide si sirve, para que solo datos buenos entren al paquete. Reutiliza el visor de esqueleto de `apps/web` (PR 7) y crea las primeras funciones de transición.
 
 ## Requirements
 
@@ -28,6 +28,7 @@ El autor revisa cada toma junto al video maestro y decide si sirve, para que sol
 - **Recorte:** WHEN el autor recorta una toma enviada, el Studio shall crear una toma nueva y dejar la original sin cambios (INV-E01-1).
 - **Toma real:** WHEN una toma `real` se envía, `submit_sample` shall pasarla a En revisión, no a `validado_autor`.
 - **Transición inválida:** IF el cliente intenta un `UPDATE` directo del estado, THEN la política de la tabla shall rechazarlo.
+- **Almacenamiento (AD-11):** WHEN una toma se descarta, se rechaza o se retira, el Studio shall borrar su archivo de Storage (si lo había) y la fila shall conservar ruta y sha256.
 
 ## Invariants & Boundaries
 

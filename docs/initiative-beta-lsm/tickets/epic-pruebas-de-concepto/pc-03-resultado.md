@@ -51,4 +51,4 @@ Notas para la Historia 1.1:
 
 ## Aprobación
 
-Pendiente: SD confirma la decisión en el PR de la prueba.
+SD fusionó el PR 2 en `develop` el 2026-12-09, lo que se toma como aprobación de AD-05. Peso real medido después en PC-04: ~290 KB por toma de 5 s a ~20 fps.

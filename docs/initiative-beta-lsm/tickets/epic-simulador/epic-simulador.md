@@ -59,5 +59,7 @@ En la laptop de la demo, el autor recorre en modo avión un diálogo de urgencia
 ## Notes
 
 - Decision: 2026-12-08 — La épica queda sin refinar (`refined: false`) y sus historias como entradas: PC-04 puede cambiar AD-07 y AD-08, así que los criterios detallados se escriben al tomarla.
-- Assumption: El guion del escenario es el de [frases-beta.md](../../frases-beta.md): frases 1, 2, 4 y 9. Las respuestas abiertas (nombre, edad) se muestran como texto reconocido, sin calificarlas como correctas o incorrectas.
+- Decision: 2026-12-13 — Entradas ajustadas con PC-04 y PC-06: solo WASM (AD-07); plantillas y umbrales para el modo en vivo y cejas con distancia ceja-ojo calibrada (AD-08); más "otra cosa"; deletreo verificado contra lo esperado en una historia nueva, la 2.7, que va antes del diálogo (AD-12).
+- Note: La Historia 2.4 ya no muestra nombre y edad como texto libre: los verifica contra la respuesta esperada del guion (2.7).
+- Assumption: El guion del escenario es el de [frases-beta.md](../../frases-beta.md): frases 1, 2, 4 y 9. ~~Las respuestas abiertas (nombre, edad) se muestran como texto reconocido, sin calificarlas.~~ Cambia el 2026-12-13 por PC-06: la persona escribe su nombre y edad antes de empezar, y el Simulador verifica el deletreo contra eso.
 - Open question: FR27 mezcla "Acerca de la beta" (Historia 2.5) con la repetición espaciada (Historia 3.3); conviene separarlo (H-11).

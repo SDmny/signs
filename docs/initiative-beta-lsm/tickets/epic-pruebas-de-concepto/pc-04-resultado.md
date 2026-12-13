@@ -1,6 +1,6 @@
 ---
 title: "PC-04 · Resultado: modelo de 3 frases con ONNX Runtime Web y DTW"
-status: en_curso
+status: cerrada
 date: 2026-12-09
 ---
 
@@ -8,7 +8,7 @@ date: 2026-12-09
 
 Código: [`spikes/pc-04-onnx/`](../../../../spikes/pc-04-onnx/README.md). Ticket: [spike-pc-04-modelo-minimo-onnx.md](tickets/spike-pc-04-modelo-minimo-onnx.md).
 
-**Estado:** el camino completo funciona con datos sintéticos en la CI y con las 80 tomas de SD (2026-12-12). Faltan el ensayo en vivo de 10 intentos y la medición con WASM y WebGPU en su laptop.
+**Estado:** cerrada (2026-12-13). El camino completo funciona con datos sintéticos en la CI y con las 80 tomas de SD; ensayo en vivo y medición WASM/WebGPU hechos en su laptop.
 
 ## Qué se construyó
 
