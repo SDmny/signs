@@ -1,0 +1,29 @@
+{
+  "name": "pc-06-deletreo",
+  "private": true,
+  "type": "module",
+  "description": "PC-06: deletreo y números en secuencia con la mano dominante, en el navegador (código desechable)",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "assets": "node scripts/fetch-assets.mjs",
+    "predev": "node scripts/fetch-assets.mjs",
+    "dev": "vite",
+    "prebuild": "node scripts/fetch-assets.mjs",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test",
+    "smoke": "node scripts/smoke.mjs",
+    "analyze": "node scripts/analyze.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.3.0"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.2"
+  }
+}

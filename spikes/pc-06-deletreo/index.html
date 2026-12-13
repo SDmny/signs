@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PC-06 · Deletreo y números</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>PC-06 · Deletreo y números en el navegador</h1>
+      <p>Prueba de concepto: ¿se reconoce el alfabeto manual y los números en secuencia, con la mano dominante?</p>
+    </header>
+
+    <main>
+      <section class="stage">
+        <div class="video-wrap">
+          <video id="video" playsinline muted></video>
+          <canvas id="overlay"></canvas>
+          <div id="countdown" hidden></div>
+        </div>
+        <p class="legend">
+          <span class="dot right"></span> mano dominante <span class="dot left"></span> la otra mano · La imagen se ve como espejo.
+        </p>
+        <div id="live" class="big" aria-live="polite"></div>
+        <p id="liveStatus" class="status"></p>
+      </section>
+
+      <section class="panel">
+        <h2>1 · Cámara</h2>
+        <div class="row">
+          <label>Mano dominante
+            <select id="hand">
+              <option value="right">derecha</option>
+              <option value="left">izquierda</option>
+            </select>
+          </label>
+          <label>Delegado
+            <select id="delegate">
+              <option value="GPU">GPU (tarjeta gráfica)</option>
+              <option value="CPU">CPU (procesador)</option>
+            </select>
+          </label>
+          <button id="start">Iniciar cámara</button>
+        </div>
+        <p id="status" class="status">Cámara apagada.</p>
+        <p class="hint" id="fps"></p>
+
+        <h2>2 · Grabar ráfagas</h2>
+        <p class="hint">
+          Elige una letra o número. En la ráfaga repítelo unas 10 veces: sube la mano, haz la seña, sostenla medio segundo
+          (las de movimiento: haz el movimiento y sostén el final) y baja la mano <b>fuera del cuadro</b>. Dobles: haz la letra,
+          sostenla y arrástrala hacia un lado.
+        </p>
+        <div class="row">
+          <label>Ronda
+            <select id="round">
+              <option value="1">1 (entrenar)</option>
+              <option value="2">2 (evaluar, otro día o con otra luz/ropa)</option>
+            </select>
+          </label>
+          <label>Duración
+            <select id="duration">
+              <option value="20">20 s</option>
+              <option value="30" selected>30 s</option>
+              <option value="40">40 s</option>
+            </select>
+          </label>
+          <label>Cómo
+            <select id="source">
+              <option value="en vivo">Analizar en vivo (rápido)</option>
+              <option value="video">Grabar video y extraer después</option>
+            </select>
+          </label>
+          <button id="record" disabled>Grabar ráfaga de <span id="recordWhat">A</span></button>
+        </div>
+        <p class="hint">"En vivo" sirve si arriba ves 15 fps o más; si no, usa "video" (tarda más pero no pierde cuadros).</p>
+        <div id="entries"></div>
+        <p id="burstStatus" class="status"></p>
+        <div class="row" id="burstActions" hidden>
+          <button id="keep">Guardar repeticiones</button>
+          <button id="discard" class="secondary">Descartar</button>
+        </div>
+
+        <h2>3 · Entrenar y evaluar</h2>
+        <button id="train">Entrenar y evaluar</button>
+        <p id="trainStatus" class="status"></p>
+
+        <h2>4 · Probar en vivo</h2>
+        <div class="row">
+          <label>Modo
+            <select id="mode">
+              <option value="deletreo">Deletreo</option>
+              <option value="numero">Número</option>
+            </select>
+          </label>
+          <label>Qué vas a señar
+            <input type="text" id="expected" placeholder="p. ej. tu nombre o 31" />
+          </label>
+          <button id="attempt" disabled>Empezar intento</button>
+          <button id="stopAttempt" class="secondary" disabled>Terminar</button>
+        </div>
+        <p class="hint">El intento termina solo cuando bajas la mano 1.5 s. Para un número de dos cifras haz intentos con las dos formas (TREINTA UNO y TRES UNO).</p>
+        <p id="attemptStatus" class="status"></p>
+
+        <h2>5 · Datos</h2>
+        <div class="row">
+          <button id="export" class="secondary">Exportar datos (.pc06.json.gz)</button>
+          <label>Importar <input type="file" id="import" accept=".gz" /></label>
+          <button id="clear" class="secondary">Borrar todo</button>
+        </div>
+        <p id="dataStatus" class="status"></p>
+      </section>
+    </main>
+
+    <section class="report">
+      <h2>6 · Reporte</h2>
+      <button id="copy">Copiar reporte</button>
+      <pre id="report"></pre>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
