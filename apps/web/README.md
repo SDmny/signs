@@ -4,14 +4,22 @@ Una sola app Next.js con los tres módulos (AD-01): **Data Studio** (`/studio`),
 
 ## Correr
 
+Desde la raíz del repositorio (monorepo con pnpm, ver el [README principal](../../README.md)):
+
 ```bash
-npm install
-npm run dev          # http://localhost:3000
-npm test             # pruebas de unidad de la lógica (node --test)
-npm run smoke:dev    # con `npm run dev` abierto: recorre los flujos en Chromium con cámara simulada
+pnpm install
+pnpm dev             # http://localhost:3000
+pnpm test            # pruebas de unidad de la lógica (node --test)
+pnpm smoke:dev       # con `pnpm dev` abierto: recorre los flujos en Chromium con cámara simulada
 ```
 
-Antes de subir cambios: `npm run lint`, `npm run typecheck` y `npm run build`. La CI hace lo mismo y además `npm run smoke` sobre el build.
+Antes de subir cambios: `pnpm lint`, `pnpm typecheck` y `pnpm build`. La CI hace lo mismo y además `pnpm smoke` sobre el build.
+
+## Modo demostración y modo conectado
+
+- **Sin** `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: modo demostración, como en el PR 7 (selector «Ver como», sin inicio de sesión).
+- **Con** ellas (en `.env.local`, ver `.env.example`): `proxy.ts` pide sesión en `/studio`, `/sim`, `/vocab` y `/admin`, `/ingresar` registra solo correos invitados y el encabezado muestra la cuenta, su rol y la marca «Cuenta demo». Prueba: `pnpm db:reset` en la raíz, `pnpm build` con las variables y `pnpm smoke:auth`.
+- Por ahora la identidad y el rol vienen de Supabase, pero los datos de las pantallas siguen en `localStorage`: el adaptador de Supabase para `DataSource` llega con las historias que las usan (1.7 en adelante).
 
 ## Cómo probar la demo
 
@@ -30,12 +38,15 @@ lib/data/      catálogo real (frases-beta.md) + datos de ejemplo, y la fuente d
 lib/sim/       motor de diálogo, retroalimentación por capa, números y respuestas
 lib/vocab/     mazos, opciones de reconocimiento y repetición espaciada (ts-fsrs)
 lib/skeleton/  esqueleto sintético con los índices de MediaPipe
-scripts/       prueba de humo con Playwright
+scripts/       pruebas de humo con Playwright (smoke.mjs: demostración; smoke-auth.mjs: cuentas)
+proxy.ts       pide sesión en las rutas de los módulos cuando Supabase está configurado
+lib/auth/      reglas de sesión (puras, con pruebas) y el proveedor de la cuenta
+lib/supabase/  clientes de Supabase para el navegador
 ```
 
 ## Conceptos clave
 
-- **Fuente de datos intercambiable.** Las pantallas solo conocen la interfaz `DataSource` (`lib/data/mock-source.ts`). Hoy la cumple una versión en memoria que aplica las mismas reglas que las funciones SQL de la arquitectura (`submit_sample`, `review_sample`, `arbitrate_sample`…). En la Historia 1.1 se escribe un adaptador de Supabase con la misma interfaz y las pantallas no cambian.
+- **Fuente de datos intercambiable.** Las pantallas solo conocen la interfaz `DataSource` (`lib/data/mock-source.ts`). Hoy la cumple una versión en memoria que aplica las mismas reglas que las funciones SQL de la arquitectura (`submit_sample`, `review_sample`, `arbitrate_sample`…). Las tablas ya están en `supabase/migrations` (Historia 1.1); el adaptador de Supabase con la misma interfaz llega con las historias que lo usan y las pantallas no cambian.
 - **Lógica pura separada de la UI.** Las reglas (estados, permisos, diálogo, tarjetas) son funciones sin React en `lib/`, con pruebas de unidad al 100 % de líneas. La UI solo las llama; así SonarQube mide la lógica y la prueba de humo cubre las pantallas.
 - **Permisos en dos capas.** `lib/domain/permissions.ts` copia la matriz de la arquitectura para no mostrar botones que la base rechazaría, pero la seguridad real la ponen las políticas por fila (RLS) de Supabase (AD-04).
 - **Cache Components de Next.js 16.** Las rutas dinámicas (`/studio/frases/[id]`) leen sus parámetros dentro de `<Suspense>` (`components/ui/route-param.tsx`): Next arma una cáscara estática en el build y llena el contenido al abrirla.
@@ -45,7 +56,8 @@ scripts/       prueba de humo con Playwright
 
 | Simulado hoy | Se reemplaza con | Historia |
 | --- | --- | --- |
-| Datos en `localStorage` | Supabase: tablas, RLS, invitaciones, Storage | 1.1, 1.7 |
+| Cuentas «Ver como» | Supabase Auth con invitación y rol en el JWT (hecho, con variables de entorno) | 1.1 |
+| Datos en `localStorage` | Adaptador de Supabase para `DataSource` (las tablas y RLS ya existen) | 1.7 en adelante |
 | Verificación previa de encuadre (casilla) | MediaPipe en vivo con indicadores por capa | 1.3 |
 | Extracción de puntos (barra de progreso) | Holistic cuadro por cuadro sobre el video grabado (PC-01) y codec `.lsm.json.gz` (PC-03) | 1.4 |
 | Esqueleto sintético | Toma real decodificada y video maestro | 1.2, 1.4 |

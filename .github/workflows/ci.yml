@@ -26,22 +26,32 @@ jobs:
         with:
           fetch-depth: 0 # SonarQube Cloud usa el historial para saber qué código es nuevo
 
+      - uses: pnpm/action-setup@v6 # toma la versión de "packageManager" en package.json
+
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+          cache: pnpm
 
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
-      - name: Instalar pytest y lo de PC-04 (PyTorch para CPU, ONNX, numpy)
+      - name: Instalar el monorepo (versiones fijas en pnpm-lock.yaml)
+        run: pnpm install --frozen-lockfile
+
+      - name: Instalar pytest, ml/ y lo de PC-04 (PyTorch para CPU, ONNX, numpy)
         run: |
           pip install pytest pytest-cov
+          pip install -r ml/requirements.txt
           pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0
           pip install -r spikes/pc-04-onnx/ml/requirements.txt
 
       - name: Instalar ONNX Runtime Web para las pruebas de PC-04
         run: npm ci --prefix spikes/pc-04-onnx/web
+
+      - name: Revisar tipos de los paquetes compartidos (tsc)
+        run: pnpm --filter "./packages/*" typecheck
 
       - name: Pruebas de TypeScript (node --test) con cobertura
         run: >
@@ -49,10 +59,14 @@ jobs:
           --test-coverage-exclude='**/*.test.ts'
           --test-reporter=spec --test-reporter-destination=stdout
           --test-reporter=lcov --test-reporter-destination=lcov.info
-          'spikes/**/*.test.ts' 'apps/web/lib/**/*.test.ts'
+          'spikes/**/*.test.ts' 'packages/*/src/**/*.test.ts' 'apps/web/lib/**/*.test.ts'
 
-      - name: Pruebas de Python (pytest) con cobertura
+      - name: Pruebas de Python de las pruebas de concepto (pytest) con cobertura
         run: python -m pytest spikes --cov=spikes --cov-report=xml:coverage.xml --cov-report=term
+
+      - name: Pruebas de Python de ml/ (lectura de tomas y normalización v1, contrato con TS)
+        working-directory: ml
+        run: python -m pytest --cov=lsm_ml --cov-report=xml:../coverage-ml.xml --cov-report=term
 
       - name: PC-03 · medir el archivo de toma
         run: node spikes/pc-03-codec/measure.mjs
@@ -70,6 +84,119 @@ jobs:
       - name: Aviso si falta SONAR_TOKEN
         if: env.SONAR_TOKEN == ''
         run: echo "::warning::Falta el secreto SONAR_TOKEN; se omitió el análisis de SonarQube Cloud."
+
+  # App web en modo demostración (sin Supabase): lint, tipos, build y el recorrido de la beta
+  # en Chromium con cámara simulada (Historia 1.1 restaura este job, que se perdió en un merge).
+  web:
+    name: App web · lint, tipos, build y humo (modo demostración)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Instalar el monorepo (versiones fijas en pnpm-lock.yaml)
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint (ESLint)
+        run: pnpm lint
+
+      - name: Revisar tipos (next typegen + tsc)
+        run: pnpm --filter @signs/web typecheck
+
+      - name: Compilar (next build)
+        run: pnpm build
+
+      - name: Instalar Chromium para Playwright
+        run: pnpm --filter @signs/web exec playwright install --with-deps chromium
+
+      - name: Prueba de humo con cámara simulada
+        run: pnpm smoke
+
+  # Historia 1.1: Supabase local con las migraciones de supabase/, revisión del SQL, pruebas
+  # de permisos (pgTAP) y el recorrido de cuentas en la app (invitación, rol, cerrar sesión).
+  cuentas:
+    name: Cuentas y permisos · Supabase local, pgTAP y humo de inicio de sesión
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Instalar el monorepo (incluye la CLI de Supabase, versión fija)
+        run: pnpm install --frozen-lockfile
+
+      - name: Levantar Supabase local y aplicar migraciones y semilla
+        run: pnpm db:start
+
+      - name: Revisar las funciones SQL (supabase db lint)
+        run: pnpm db:lint
+
+      - name: Pruebas de alta por invitación y permisos (pgTAP)
+        run: pnpm db:test
+
+      - name: Compilar la app conectada a Supabase local
+        run: |
+          eval "$(pnpm exec supabase status -o env)"
+          echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$PUBLISHABLE_KEY" >> "$GITHUB_ENV"
+          NEXT_PUBLIC_SUPABASE_URL="$API_URL" NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$PUBLISHABLE_KEY" pnpm build
+
+      - name: Instalar Chromium para Playwright
+        run: pnpm --filter @signs/web exec playwright install --with-deps chromium
+
+      - name: Prueba de humo de cuentas (invitación, rol, permiso de cámara)
+        run: pnpm --filter @signs/web smoke:auth
+
+      - name: Apagar Supabase
+        if: always()
+        run: pnpm db:stop
+
+  # Despliegue de la base: al fusionar en develop, aplica las migraciones nuevas al proyecto
+  # de Supabase en la nube. Solo corre si existen los tres secretos (README, "Desplegar").
+  # La app la despliega Vercel por su cuenta al ver el push (integración con GitHub).
+  migraciones:
+    name: Desplegar migraciones a Supabase
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    needs: [pruebas-y-calidad, web, cuentas]
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+    steps:
+      - name: Aviso si faltan los secretos de Supabase
+        if: env.SUPABASE_ACCESS_TOKEN == '' || env.SUPABASE_PROJECT_REF == '' || env.SUPABASE_DB_PASSWORD == ''
+        run: echo "::warning::Faltan secretos de Supabase; no se aplicaron migraciones a la nube."
+
+      - uses: actions/checkout@v7
+        if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_PROJECT_REF != '' && env.SUPABASE_DB_PASSWORD != ''
+
+      - uses: pnpm/action-setup@v6
+        if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_PROJECT_REF != '' && env.SUPABASE_DB_PASSWORD != ''
+
+      - uses: actions/setup-node@v7
+        if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_PROJECT_REF != '' && env.SUPABASE_DB_PASSWORD != ''
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Aplicar migraciones (supabase link + db push)
+        if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_PROJECT_REF != '' && env.SUPABASE_DB_PASSWORD != ''
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          pnpm exec supabase db push --password "$SUPABASE_DB_PASSWORD"
 
   # PC-01: la página de captura compila, pasa el revisor de tipos y, en un Chromium
   # sin pantalla con cámara simulada, carga MediaPipe y guarda una toma legible.
