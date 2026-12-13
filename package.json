@@ -26,6 +26,10 @@
   },
   "devDependencies": {
     "supabase": "3.5.0",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "@signs/codec": "workspace:*",
+    "@signs/norm": "workspace:*",
+    "@signs/schema": "workspace:*",
+    "@types/node": "20.19.43"
   }
 }
