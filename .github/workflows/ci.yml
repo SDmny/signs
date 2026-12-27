@@ -136,6 +136,11 @@ jobs:
       - name: Instalar el monorepo (incluye la CLI de Supabase, versión fija)
         run: pnpm install --frozen-lockfile
 
+      # Linux reparte los puertos 32768 a 60999 a conexiones salientes; si una toma uno de los de Supabase,
+      # el contenedor no arranca ("address already in use"). Reservarlos lo evita.
+      - name: Reservar los puertos de Supabase
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+
       - name: Levantar Supabase local y aplicar migraciones y semilla
         run: pnpm db:start
 
@@ -333,6 +338,11 @@ jobs:
 
       - name: Instalar la CLI de Supabase (versión fija en package-lock.json)
         run: npm ci
+
+      # Linux reparte los puertos 32768 a 60999 a conexiones salientes; si una toma uno de los de Supabase,
+      # el contenedor no arranca ("address already in use"). Reservarlos lo evita.
+      - name: Reservar los puertos de Supabase
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
 
       - name: Levantar Supabase local y aplicar migraciones
         run: npm run start
