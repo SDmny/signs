@@ -66,7 +66,9 @@ try {
   ok("El video no salió del navegador ni quedó guardado en el equipo");
 
   await go("/studio/tomas");
-  await page.getByRole("link", { name: /¿Eres alérgico a algo\?/ }).first().click();
+  // Sin GPU una de las dos puede quedar debajo de los 20 fps que pide el envío: se manda la más fluida.
+  const best = takes.toSorted((a, b) => b.doc.quality.fps - a.doc.quality.fps)[0];
+  await page.locator(`a[href="/studio/tomas/${best.id}"]`).first().click();
   await page.getByRole("img", { name: "Reproducción del esqueleto de la toma" }).waitFor();
   await page.getByRole("button", { name: "Enviar a revisión" }).click();
   await page.getByText("Enviada a revisión.").waitFor();

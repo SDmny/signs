@@ -149,6 +149,7 @@ try {
   if (storage.length !== 1 || !/\/samples\/.+\.lsm\.json\.gz$/.test(storage[0])) throw new Error(`Subidas inesperadas: ${storage.join(", ")}`);
   await checkDeviceTakes(page, 0);
   await page.getByRole("link", { name: "Ver toma" }).click();
+  await page.waitForURL(/\/studio\/tomas\/[^/]+$/);
   await page.reload();
   await page.getByRole("img", { name: "Reproducción del esqueleto de la toma" }).waitFor({ timeout: 30_000 });
   ok("El autor validó la toma: su archivo está en Storage y se reproduce desde ahí");

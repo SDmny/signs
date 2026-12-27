@@ -79,7 +79,7 @@ export async function checkDeviceTakes(page, expected) {
     const { doc, raw } = await readTakeFile(file.bytes); // falla si no cumple el esquema
     if (file.bytes.length >= MAX_BYTES) throw new Error(`La toma pesa ${file.bytes.length} bytes`);
     if (createHash("sha256").update(file.bytes).digest("hex") !== sample.sha256) throw new Error("El sha256 no coincide con el archivo");
-    docs.push({ doc, raw, bytes: file.bytes.length });
+    docs.push({ id: sample.id, doc, raw, bytes: file.bytes.length });
   }
   if (expected > 0 && new Set(docs.map(({ doc }) => doc.capture.session_id)).size !== 1) throw new Error("Las tomas debían compartir la sesión");
   if (docs.some(({ doc }) => !(doc.capture.calibration?.brow_eye > 0))) throw new Error("Falta el rostro neutral en el archivo");
