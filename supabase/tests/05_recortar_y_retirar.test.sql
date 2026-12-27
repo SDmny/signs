@@ -82,8 +82,8 @@ select is((select public.retire_sample(pg_temp.sid('a2'))), true, 'al retirarla,
 select is((select public.retire_sample(pg_temp.sid('a2'))), true, 'repetir la llamada no falla');
 select is((select count(*)::int from public.audit_log where action = 'sample.retire'), 1, 'y queda una sola vez en la bitácora');
 reset role;
-insert into public.package_versions (package_id, version, schema_version, norm_version, manifest_path, manifest_sha256)
-  select e.package_id, '9.9.9-beta', '1.1.0', 'v1', 'x', repeat('d', 64) from public.entries e where e.id = 'phr_urg_001';
+insert into public.package_versions (package_id, version, schema_version, norm_version, manifest_path, manifest_sha256, manifest)
+  select e.package_id, '9.9.9-beta', '1.1.0', 'v1', 'x', repeat('d', 64), '{}' from public.entries e where e.id = 'phr_urg_001';
 insert into public.package_version_samples (version_id, sample_id) select v.id, pg_temp.sid('a2') from public.package_versions v where v.version = '9.9.9-beta';
 set local role authenticated;
 select is((select public.retire_sample(pg_temp.sid('a2'))), false, 'INV-4: el archivo de una versión publicada no se borra');

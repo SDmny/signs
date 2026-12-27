@@ -155,8 +155,22 @@ jobs:
       - name: Instalar Chromium para Playwright
         run: pnpm --filter @signs/web exec playwright install --with-deps chromium
 
-      - name: Prueba de humo de cuentas (invitación, rol, permiso de cámara)
-        run: pnpm --filter @signs/web smoke:auth
+      - name: Prueba de humo de cuentas, tomas y publicación de un paquete
+        run: |
+          export SMOKE_PASSWORD="prueba-$(openssl rand -hex 12)"
+          echo "LSM_PASSWORD=$SMOKE_PASSWORD" >> "$GITHUB_ENV"
+          pnpm --filter @signs/web smoke:auth
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Exportar con ml/ el paquete que publicó la prueba de humo
+        working-directory: ml
+        run: |
+          pip install -r requirements.txt
+          python -m lsm_ml.export --paquete urgencias-primer-contacto --version 0.0.1-beta --correo autor@beta.local
+          python -c "import numpy as np; x = np.load('datos/urgencias-primer-contacto/0.0.1-beta/phrase/X.npy'); print(x.shape); assert x.shape == (1, 64, 381)"
 
       - name: Apagar Supabase
         if: always()

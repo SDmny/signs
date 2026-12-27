@@ -1,18 +1,18 @@
 /**
- * Fuente de datos con Supabase. La Historia 1.2 conecta el catálogo y la 1.4 las tomas propias;
- * lo demás (revisiones, paquetes, tomas de otras personas) sigue en los datos de ejemplo hasta
- * que llegue su historia.
+ * Fuente de datos con Supabase. La Historia 1.2 conecta el catálogo, la 1.4 las tomas propias y la
+ * 1.6 los paquetes; lo demás (revisiones, tomas de otras personas) sigue en los datos de ejemplo
+ * hasta que llegue su historia.
  *
  * Concepto: envuelve la fuente simulada y cambia solo su parte. Las pantallas siguen
  * leyendo `state.db` y no saben de dónde viene cada tabla.
  */
 import { validateEntry, videoProblem } from "../domain/entry-rules.ts";
-import { provenanceFor, retireSample, submitSample, trimProblem, type Result } from "../domain/samples.ts";
+import { nextBetaVersion, provenanceFor, retireSample, submitSample, trimProblem, type Result } from "../domain/samples.ts";
 import type { DeviceTake, TakeStore } from "../capture/device-takes.ts";
 import { countByState } from "../studio/selectors.ts";
-import type { Entry, Sample, SampleState } from "../domain/types.ts";
+import type { Entry, PackageVersion, Sample, SampleState } from "../domain/types.ts";
 import type { Catalog } from "./catalog-rows.ts";
-import { deviceFailure, makeTrim, takePath, type CatalogStatus, type DataSource, type RecordingStatus, type SampleEvent, type State } from "./mock-source.ts";
+import { deviceFailure, makeTrim, takePath, type CatalogStatus, type DataSource, type PublishingStatus, type RecordingStatus, type SampleEvent, type State } from "./mock-source.ts";
 import type { OwnRecords } from "./sample-rows.ts";
 
 /** Lo que la fuente necesita de Supabase; en las pruebas se cambia por uno falso. */
@@ -39,18 +39,29 @@ export interface SamplesGateway {
   download(path: string): Promise<Result<Uint8Array>>;
 }
 
+export interface PackagesGateway {
+  /** Versiones publicadas, y si falta subir alguno de sus archivos. */
+  load(): Promise<Result<{ versions: PackageVersion[]; pending: boolean }>>;
+  publish(packageId: string, version: string, notes: string): Promise<Result<null>>;
+  /** Sube los manifiestos que falten y el catálogo. Se puede repetir. */
+  upload(): Promise<Result<null>>;
+  manifest(versionId: string): Promise<Result<string>>;
+}
+
 export const LOADING_RECORDING: RecordingStatus = { status: "loading" };
 export const LOADING_CATALOG: CatalogStatus = { origin: "supabase", status: "loading" };
 
 const fail = <T>(error: string): Result<T> => ({ ok: false, error });
 
-export function createConnectedSource(base: DataSource, gateway: CatalogGateway, remote: SamplesGateway, takes: TakeStore): DataSource {
+export function createConnectedSource(base: DataSource, gateway: CatalogGateway, remote: SamplesGateway, takes: TakeStore, packages: PackagesGateway): DataSource {
   let catalog: Catalog | null = null;
   let status = LOADING_CATALOG;
   /** Cuenta con tomas reales; `null` mientras se usan las de ejemplo. */
   let signerId: string | null = null;
   let own: OwnRecords | null = null;
   let recording: RecordingStatus | null = LOADING_RECORDING;
+  let versions: PackageVersion[] = [];
+  let publishing: PublishingStatus = { status: "loading" };
   const listeners = new Set<() => void>();
 
   const merge = (): State => {
@@ -63,8 +74,10 @@ export function createConnectedSource(base: DataSource, gateway: CatalogGateway,
     const { profile } = own;
     return {
       ...current,
+      publishing,
       db: {
         ...db,
+        packageVersions: versions,
         profiles: db.profiles.map((p) => (p.id === me ? { ...p, ...profile } : p)),
         consents: [...db.consents.filter((c) => c.profileId !== me), ...own.consents.map((c) => ({ ...c, profileId: me }))],
         samples: [...db.samples.filter((s) => s.signerId !== me), ...own.samples.map((s) => ({ ...s, signerId: me }))],
@@ -135,6 +148,21 @@ export function createConnectedSource(base: DataSource, gateway: CatalogGateway,
     refresh();
   };
 
+  const loadVersions = async () => {
+    const userId = signerId;
+    if (publishing.status === "error") {
+      publishing = { status: "loading" };
+      refresh();
+    }
+    const result = await packages.load();
+    if (signerId !== userId) return; // cambió la cuenta mientras cargaba
+    if (result.ok) {
+      versions = result.value.versions;
+      publishing = { status: "ready", pending: result.value.pending };
+    } else publishing = { status: "error", error: result.error };
+    refresh();
+  };
+
   return {
     ...base,
     getState: () => state,
@@ -175,8 +203,10 @@ export function createConnectedSource(base: DataSource, gateway: CatalogGateway,
       signerId = userId;
       own = null;
       recording = userId === null ? null : LOADING_RECORDING;
+      versions = [];
+      publishing = { status: "loading" };
       refresh();
-      if (userId !== null) await loadOwn(userId);
+      if (userId !== null) await Promise.all([loadOwn(userId), loadVersions()]);
     },
 
     async addSample(input) {
@@ -287,7 +317,30 @@ export function createConnectedSource(base: DataSource, gateway: CatalogGateway,
 
     signConsent: (scopes) => (own ? fail("Cambiar tu consentimiento llega con la Historia 1.9.") : base.signConsent(scopes)),
     revokeConsent: (id) => (own ? fail("Revocar tu consentimiento llega con la Historia 1.9.") : base.revokeConsent(id)),
-    publishVersion: (packageId, bump, notes) =>
-      own ? fail("Publicar paquetes con tus tomas llega con la Historia 1.6.") : base.publishVersion(packageId, bump, notes),
+
+    async loadVersions() {
+      if (own) await loadVersions();
+    },
+
+    async publishVersion(packageId, bump, notes) {
+      if (!own) return base.publishVersion(packageId, bump, notes);
+      if (publishing.status !== "ready") return fail("Las versiones publicadas todavía no cargan.");
+      const version = nextBetaVersion(versions.filter((v) => v.packageId === packageId).map((v) => v.version), bump);
+      const published = await packages.publish(packageId, version, notes);
+      if (!published.ok) return published;
+      // La versión ya existe aunque la subida falle: al recargar queda como pendiente y se repite.
+      await packages.upload();
+      await loadVersions();
+      return { ok: true, value: version };
+    },
+
+    async uploadVersions() {
+      if (!own) return base.uploadVersions();
+      const uploaded = await packages.upload();
+      await loadVersions();
+      return uploaded;
+    },
+
+    versionManifest: (versionId) => (own ? packages.manifest(versionId) : base.versionManifest(versionId)),
   };
 }

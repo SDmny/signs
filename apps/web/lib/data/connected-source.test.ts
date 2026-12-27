@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Entry } from "../domain/types.ts";
 import { catalogErrorMessage, packageIdOf, packageSlugOf, parseNonManual, saveEntryArgs, serializeNonManual, toCatalog, type CatalogTables } from "./catalog-rows.ts";
-import { createConnectedSource, type CatalogGateway, type SamplesGateway } from "./connected-source.ts";
+import { packageErrorMessage, toPackageVersions, type PackageVersionRow } from "./package-rows.ts";
+import { createConnectedSource, type CatalogGateway, type PackagesGateway, type SamplesGateway } from "./connected-source.ts";
 import { createMockSource, type DataSource, type NewSampleInput } from "./mock-source.ts";
 import { createMemoryTakes } from "../capture/device-takes.ts";
 import { syntheticTakeFile } from "../capture/test-take.ts";
@@ -90,8 +91,8 @@ function setup(over: Partial<CatalogGateway> = {}) {
   };
   return { calls, base: createMockSource(), gateway };
 }
-const connect = (base: DataSource, gateway: CatalogGateway, remote: SamplesGateway = remoteSamples().remote, takes = createMemoryTakes()) =>
-  createConnectedSource(base, gateway, remote, takes);
+const connect = (base: DataSource, gateway: CatalogGateway, remote: SamplesGateway = remoteSamples().remote, takes = createMemoryTakes(), packages = remotePackages().packages) =>
+  createConnectedSource(base, gateway, remote, takes, packages);
 const mp4 = new File(["x"], "a.mp4", { type: "video/mp4" });
 
 test("carga el catálogo real y deja lo demás en los datos de ejemplo", async () => {
@@ -207,6 +208,38 @@ function remoteSamples(rows: SampleRow[] = [], over: Partial<SamplesGateway> = {
   return { remote, calls };
 }
 
+const versionRow = (id: number, version: string): PackageVersionRow => ({
+  id,
+  version,
+  norm_version: "v1",
+  notes: null,
+  published_by: null,
+  published_at: "2026-12-27T00:00:00Z",
+  manifest_path: `packages/urgencias-primer-contacto/${version}.json`,
+  manifest_sha256: "c".repeat(64),
+  packages: { slug: "urgencias-primer-contacto" },
+});
+
+/** Supabase falso para los paquetes: publicar agrega una versión y subir quita el pendiente. */
+function remotePackages(rows: PackageVersionRow[] = [], over: Partial<PackagesGateway> = {}) {
+  let pending = false;
+  const packages: PackagesGateway = {
+    load: async () => ({ ok: true, value: { versions: toPackageVersions(rows, rows.map((r) => ({ version_id: r.id, sample_id: "r1" }))), pending } }),
+    publish: async (_packageId, version) => {
+      rows.push(versionRow(rows.length + 1, version));
+      pending = true;
+      return { ok: true, value: null };
+    },
+    upload: async () => {
+      pending = false;
+      return { ok: true, value: null };
+    },
+    manifest: async (id) => ({ ok: true, value: `manifiesto ${id}` }),
+    ...over,
+  };
+  return { packages, rows };
+}
+
 const newTake = (id: string, fps = 25): NewSampleInput => ({
   id,
   entryId: "phr_1",
@@ -242,7 +275,7 @@ test("tomas reales: reemplazan solo a las de ejemplo de la cuenta; sin cuenta de
   assert.equal(src.getState().db.consents.find((c) => c.profileId === "u_autor")?.id, CONSENT);
   assert.deepEqual(await src.readTake("r1"), { ok: true, value: new TextEncoder().encode(`samples/${USER}/r1.lsm.json.gz`) });
   assert.match(String((await src.submitSample("r2") as { error: string }).error), /equipo donde la grabaste/);
-  for (const r of [src.signConsent({ entrenamiento: true, publicacion_abierta: false, uso_comercial: false, video: false }), src.revokeConsent(CONSENT), src.publishVersion("pkg_urgencias", "patch", "")])
+  for (const r of [src.signConsent({ entrenamiento: true, publicacion_abierta: false, uso_comercial: false, video: false }), src.revokeConsent(CONSENT)])
     assert.match((r as { error: string }).error, /Historia/);
 });
 
@@ -412,4 +445,56 @@ test("bitácora de una toma en español", () => {
     "Registrada en la base", "Enviada a revisión", "Validada por el autor", "Descartada", "Retirada por su autor",
   ]);
   assert.equal(event("sample.otra"), "sample.otra");
+});
+
+const OFFLINE = { ok: false, error: "sin red" } as const;
+
+test("publicar con Supabase: sigue la numeración real y, si la subida falla, queda pendiente para repetirla", async () => {
+  const { base, gateway } = setup();
+  const { packages } = remotePackages([versionRow(1, "0.0.9-beta")]);
+  const { upload } = packages;
+  const src = connect(base, gateway, remoteSamples().remote, undefined, packages);
+  assert.equal(src.getState().db.packageVersions, base.getState().db.packageVersions); // sin cuenta de autor, las de ejemplo
+  await src.loadVersions();
+  assert.ok((await src.versionManifest("pv_1")).ok);
+  assert.ok((await src.uploadVersions()).ok);
+  await src.loadSamples(USER);
+  assert.deepEqual(src.getState().db.packageVersions.map((v) => [v.packageId, v.version, v.normVersion, v.sampleIds]), [["pkg_urgencias", "0.0.9-beta", 1, ["r1"]]]);
+
+  assert.deepEqual(await src.publishVersion("pkg_urgencias", "patch", ""), { ok: true, value: "0.0.10-beta" });
+  assert.deepEqual(src.getState().publishing, { status: "ready", pending: false });
+  packages.upload = async () => OFFLINE;
+  assert.deepEqual(await src.publishVersion("pkg_urgencias", "minor", ""), { ok: true, value: "0.1.0-beta" });
+  assert.deepEqual(src.getState().publishing, { status: "ready", pending: true });
+  assert.deepEqual(await src.uploadVersions(), OFFLINE);
+  packages.upload = upload;
+  assert.ok((await src.uploadVersions()).ok);
+  assert.deepEqual(src.getState().publishing, { status: "ready", pending: false });
+  assert.deepEqual(await src.versionManifest("2"), { ok: true, value: "manifiesto 2" });
+  packages.publish = async () => OFFLINE;
+  assert.deepEqual(await src.publishVersion("pkg_urgencias", "patch", ""), OFFLINE);
+  assert.equal(src.getState().db.packageVersions.length, 3);
+});
+
+test("si no cargan las versiones no se publica, y se puede reintentar", async () => {
+  const { base, gateway } = setup();
+  const { packages } = remotePackages();
+  const { load } = packages;
+  packages.load = async () => OFFLINE;
+  const src = connect(base, gateway, remoteSamples().remote, undefined, packages);
+  await src.loadSamples(USER);
+  assert.deepEqual(src.getState().publishing, { status: "error", error: "sin red" });
+  assert.match((await src.publishVersion("pkg_urgencias", "patch", "") as { error: string }).error, /no cargan/);
+  packages.load = load;
+  const retry = src.loadVersions();
+  assert.equal(src.getState().publishing.status, "loading");
+  await src.loadSamples(null); // cierra sesión mientras carga: el resultado ya no aplica
+  await retry;
+  assert.deepEqual(src.getState().db.packageVersions, base.getState().db.packageVersions);
+});
+
+test("errores al publicar en español", () => {
+  assert.equal(packageErrorMessage({ code: "P0001", message: "No hay tomas validadas para publicar." }), "No hay tomas validadas para publicar.");
+  assert.match(packageErrorMessage({ code: "42501" }), /publicar paquetes/);
+  assert.match(packageErrorMessage({}), /conexión/);
 });

@@ -9,11 +9,11 @@
 import {
   arbitrateSample,
   consentIsValid,
-  eligibleForPackage,
   nextBetaVersion,
   provenanceFor,
   retireSample,
   reviewSample,
+  samplesForPackage,
   samplesToRetire,
   submitSample,
   trimProblem,
@@ -50,11 +50,15 @@ export type CatalogStatus =
 /** Las tomas propias: de quién son en el archivo y si ya se puede grabar. */
 export type RecordingStatus = { status: "ready"; signerId: string } | { status: "loading" } | { status: "error"; error: string };
 
+/** Las versiones publicadas. `pending`: ya están en la base, pero falta subir sus archivos a Storage. */
+export type PublishingStatus = { status: "ready"; pending: boolean } | { status: "loading" } | { status: "error"; error: string };
+
 export interface State {
   db: Db;
   session: Session;
   catalog: CatalogStatus;
   recording: RecordingStatus;
+  publishing: PublishingStatus;
 }
 
 /** Una toma recién extraída. El identificador ya va dentro del archivo. */
@@ -105,7 +109,14 @@ export interface DataSource {
   discardSample(sampleId: string): Promise<Result<null>>;
   review(sampleId: string, scores: Record<RubricDimension, number>, decision: Decision, comment: string): Result<Sample>;
   arbitrate(sampleId: string, decision: Decision): Result<Sample>;
-  publishVersion(packageId: string, bump: "minor" | "patch", notes: string): Result<string>;
+  /** Vuelve a leer las versiones publicadas. Con datos de ejemplo no hace nada. */
+  loadVersions(): Promise<void>;
+  /** Congela las tomas validadas en una versión nueva y devuelve su número. */
+  publishVersion(packageId: string, bump: "minor" | "patch", notes: string): Promise<Result<string>>;
+  /** Sube a Storage los archivos que falten de las versiones publicadas. Se puede repetir. */
+  uploadVersions(): Promise<Result<null>>;
+  /** Texto del manifiesto de una versión, igual al publicado. */
+  versionManifest(versionId: string): Promise<Result<string>>;
   invite(input: Pick<Profile, "displayName" | "email" | "role" | "signerProfile">): Result<Profile>;
   setRole(userId: string, role: Profile["role"]): Result<Profile>;
   setActive(userId: string, active: boolean): Result<Profile>;
@@ -138,6 +149,7 @@ const withStatus = (db: Db, session: Session): State => ({
   session,
   catalog: { origin: "ejemplo", status: "ready" },
   recording: { status: "ready", signerId: session.userId },
+  publishing: { status: "ready", pending: false },
 });
 
 const fresh = () => withStatus(createSeed(), { userId: "u_autor" });
@@ -250,6 +262,7 @@ export function createMockSource(storage?: KeyValueStorage, now: () => Date = ()
 
     async loadCatalog() {},
     async loadSamples() {},
+    async loadVersions() {},
 
     async saveEntry(entry) {
       const user = me();
@@ -434,11 +447,11 @@ export function createMockSource(storage?: KeyValueStorage, now: () => Date = ()
       return ok(findSample(sampleId) as Sample);
     },
 
-    publishVersion(packageId, bump, notes) {
+    async publishVersion(packageId, bump, notes) {
       const user = me();
       if (user.role !== "admin" && user.role !== "curator") return fail("Solo Curador o Administrador publican.");
       const entryIds = new Set(state.db.entries.filter((e) => e.packageId === packageId).map((e) => e.id));
-      const sampleIds = state.db.samples.filter((s) => entryIds.has(s.entryId) && eligibleForPackage(s, "beta")).map((s) => s.id);
+      const sampleIds = samplesForPackage(state.db.samples, state.db.consents, entryIds).map((s) => s.id);
       if (sampleIds.length === 0) return fail("No hay tomas validadas para publicar.");
       const existing = state.db.packageVersions.filter((v) => v.packageId === packageId).map((v) => v.version);
       const version = nextBetaVersion(existing, bump);
@@ -460,6 +473,23 @@ export function createMockSource(storage?: KeyValueStorage, now: () => Date = ()
         `Publicó ${state.db.packages.find((p) => p.id === packageId)?.name} ${version} con ${sampleIds.length} tomas`,
       );
       return ok(version);
+    },
+
+    async uploadVersions() {
+      return ok(null);
+    },
+
+    async versionManifest(versionId) {
+      const v = state.db.packageVersions.find((p) => p.id === versionId);
+      if (!v) return fail("No existe esa versión.");
+      const manifest = {
+        package: { slug: v.packageId, version: v.version, notes: v.notes },
+        norm_version: `v${v.normVersion}`,
+        published_at: v.publishedAt,
+        sample_ids: v.sampleIds,
+        note: "Manifiesto de ejemplo de la demo; el real incluye la ruta y el sha256 de cada toma.",
+      };
+      return ok(JSON.stringify(manifest, null, 2));
     },
 
     invite({ displayName, email, role, signerProfile }) {
