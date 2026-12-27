@@ -25,7 +25,7 @@ export const STATE_HELP: Record<SampleState, string> = {
   validado: "Aprobada por intérprete y persona sorda. Puede entrar a un paquete.",
   validado_autor: "Beta: el autor la revisó. Puede entrar a un paquete beta, no a uno real.",
   rechazado: "No entra a ningún paquete. Se borra de Storage.",
-  retirado: "Se revocó el consentimiento. No entra a nuevos paquetes.",
+  retirado: "La retiró su autor o se revocó el consentimiento. No entra a nuevos paquetes.",
 };
 
 /** Calidad mínima para enviar una toma (PRD: verificación previa y métricas). */
@@ -132,6 +132,34 @@ export function arbitrateSample(sample: Sample, role: Role, decision: Decision):
   if (role !== "curator" && role !== "admin") return fail("Solo el Curador arbitra.");
   if (sample.state !== "arbitraje") return fail("Esta toma no está en arbitraje.");
   return ok(decision === "aprobar" ? "validado" : "rechazado");
+}
+
+/** Lo mínimo que dura un recorte: una seña corta. */
+export const MIN_TRIM_MS = 400;
+
+const isDiscarded = (sample: Sample) => sample.state === "rechazado" || sample.state === "retirado";
+
+/** Se recorta en cualquier estado mientras exista el archivo: la original no cambia (INV-E01-1). */
+export const canTrim = (sample: Sample) => !isDiscarded(sample) && sample.file !== "falta";
+
+/** Por qué no se puede recortar así, o null si se puede. */
+export function trimProblem(sample: Sample, startMs: number, endMs: number): string | null {
+  if (!canTrim(sample)) return "El archivo de esta toma ya no está disponible para recortarlo.";
+  const total = sample.quality.durationMs;
+  if (!(startMs >= 0 && endMs <= total && endMs - startMs >= MIN_TRIM_MS)) return "El recorte debe durar al menos 0.4 s y quedar dentro de la toma.";
+  if (endMs - startMs >= total) return "Mueve el inicio o el fin para recortar.";
+  return null;
+}
+
+/** Recorte vigente de una toma. Mientras exista, la original no se envía junto con los demás borradores: sería la misma seña dos veces. */
+export function trimOf(samples: readonly Sample[], sampleId: string): Sample | undefined {
+  return samples.find((s) => s.derivedFrom === sampleId && !isDiscarded(s));
+}
+
+/** Validado por el autor → Retirado. */
+export function retireSample(sample: Sample): Result<SampleState> {
+  if (sample.state !== "validado_autor") return fail("Solo se retiran tomas validadas por su autor.");
+  return ok("retirado");
 }
 
 /** Al revocar un consentimiento, todas sus tomas pasan a Retirado. */

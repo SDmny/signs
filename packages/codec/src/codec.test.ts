@@ -14,6 +14,7 @@ import {
   packUint8Unit,
   readTakeFile,
   sha256Hex,
+  sliceTake,
   unpackBitset,
   unpackFloat32,
   unpackInt16,
@@ -23,6 +24,7 @@ import {
   writeTakeFile,
   type RawHandTake,
   type RawHolisticTake,
+  type RawTake,
 } from "./index.ts";
 import { rng, syntheticHand, syntheticHolistic, syntheticMeta } from "./synthetic.ts";
 
@@ -148,4 +150,20 @@ test("el generador sintético es reproducible", () => {
   const b = rng(3);
   assert.equal(a(), b());
   assert.deepEqual(syntheticHand(10, 15, 1).hand, syntheticHand(10, 15, 1).hand);
+});
+
+test("un tramo copia los cuadros exactos, reinicia el tiempo y no toca la toma original", () => {
+  for (const raw of [syntheticHolistic(40), syntheticHand(40)] as RawTake[]) {
+    const before = structuredClone(raw);
+    const cut = sliceTake(raw, 5, 35);
+    assert.deepEqual(raw, before);
+    assert.equal(cut.frameCount, 30);
+    assert.deepEqual([cut.timestampsMs[0], cut.timestampsMs[29]], [0, raw.timestampsMs[34] - raw.timestampsMs[5]]);
+    assert.deepEqual(cut.normPerFrame, raw.normPerFrame.slice(15, 105));
+    if (cut.kind === "holistic" && raw.kind === "holistic") {
+      assert.deepEqual(cut.face, raw.face.slice(5 * 478 * 3, 35 * 478 * 3));
+      assert.deepEqual(cut.mask.right_hand, raw.mask.right_hand.slice(5, 35));
+    }
+    for (const [a, b] of [[-1, 10], [10, 10], [0, 41], [0.5, 10]]) assert.throws(() => sliceTake(raw, a, b), RangeError);
+  }
 });

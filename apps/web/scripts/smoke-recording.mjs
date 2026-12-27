@@ -49,6 +49,17 @@ export async function recordTake(page, ms = 2500) {
   await page.getByRole("button", { name: "Terminar" }).click();
 }
 
+/** Desde la página de una toma, quita el primer 20 % y espera la página del recorte. Devuelve su identificador. */
+export async function trimTake(page) {
+  const before = page.url();
+  await page.getByLabel(/^Inicio:/).fill("0.2");
+  await page.getByRole("button", { name: /^Guardar recorte de/ }).click();
+  await page.waitForURL((url) => /\/studio\/tomas\/[^/]+$/.test(url.href) && url.href !== before, { timeout: 30_000 });
+  await page.getByText("Este es un recorte de").waitFor();
+  await page.getByRole("list", { name: "Historial de la toma" }).getByText(/^.*Recortada de otra toma/).waitFor();
+  return new URL(page.url()).pathname.split("/").at(-1);
+}
+
 export const finishedTakes = (page) => page.locator('[data-job="lista"]');
 
 /** Lo que hay guardado en IndexedDB en este equipo. */
@@ -79,7 +90,7 @@ export async function checkDeviceTakes(page, expected) {
     const { doc, raw } = await readTakeFile(file.bytes); // falla si no cumple el esquema
     if (file.bytes.length >= MAX_BYTES) throw new Error(`La toma pesa ${file.bytes.length} bytes`);
     if (createHash("sha256").update(file.bytes).digest("hex") !== sample.sha256) throw new Error("El sha256 no coincide con el archivo");
-    docs.push({ id: sample.id, doc, raw, bytes: file.bytes.length });
+    docs.push({ id: sample.id, sha256: sample.sha256, doc, raw, bytes: file.bytes.length });
   }
   if (expected > 0 && new Set(docs.map(({ doc }) => doc.capture.session_id)).size !== 1) throw new Error("Las tomas debían compartir la sesión");
   if (docs.some(({ doc }) => !(doc.capture.calibration?.brow_eye > 0))) throw new Error("Falta el rostro neutral en el archivo");

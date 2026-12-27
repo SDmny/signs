@@ -53,6 +53,7 @@ lib/supabase/  clientes de Supabase para el navegador
 - **Cache Components de Next.js 16.** Las rutas dinámicas (`/studio/frases/[id]`) leen sus parámetros dentro de `<Suspense>` (`components/ui/route-param.tsx`): Next arma una cáscara estática en el build y llena el contenido al abrirla.
 - **Verificación previa.** `components/camera/use-live-detection.ts` corre MediaPipe sobre cada cuadro que puede y mete el resultado en una ventana de 1 s; un indicador pasa a verde si la capa se vio en 70 % o más de esos cuadros, así no parpadea por una pérdida de un instante. Los umbrales están en `packages/capture/src/precheck.ts`.
 - **De la cámara al archivo.** Al grabar, la cámara se guarda como video en memoria. Después `packages/capture/src/extract.ts` lo decodifica cuadro por cuadro, Holistic saca los puntos, un Web Worker los comprime y valida, y el video se suelta. `lib/capture/queue.ts` hace una toma a la vez y se detiene mientras grabas.
+- **Una toma no se edita.** Recortar lee el archivo, copia los cuadros elegidos sin volver a detectar nada y escribe otro con su propio identificador y sha256; la original queda igual y la nueva la señala con `derivedFrom`. Así un sha256 siempre significa los mismos datos, y se puede saber con qué se entrenó un modelo.
 - **Nada sale del navegador.** MediaPipe 1.3.0 manda métricas de uso a Google (no video ni puntos) y no trae opción para apagarlas. La cabecera `Content-Security-Policy: connect-src` de `next.config.ts` solo permite conectarse a la app y a Supabase, así que el navegador las bloquea. En la consola verás un aviso rojo de `odml.pa.googleapis.com`: es ese bloqueo funcionando.
 - **Datos del estudiante en su dispositivo.** Perfil, progreso y tarjetas viven en el navegador (`lib/device-store.ts`); nada sale del equipo (INV-1).
 
@@ -63,7 +64,8 @@ lib/supabase/  clientes de Supabase para el navegador
 | Cuentas «Ver como» | Supabase Auth con invitación y rol en el JWT (hecho, con variables de entorno) | 1.1 |
 | Catálogo, ficha y video maestro | Tablas y bucket `reference/` de Supabase (hecho, con variables de entorno) | 1.2 |
 | Grabar, borradores y envío de tomas | Puntos reales con Holistic y codec `.lsm.json.gz` (hecho). Los borradores viven en IndexedDB; con variables de entorno, la fila va a la tabla `samples` y el archivo sube a Storage al enviarlo | 1.4 |
-| Revisiones, paquetes y cuentas en `localStorage` | Cada historia agrega su parte a `connected-source.ts` | 1.5 a 1.9 |
+| Recortar, retirar e historial de una toma | El recorte es otra toma con su propio archivo (`lib/capture/trim.ts`); con variables de entorno, usa `trim_sample`, `retire_sample` y `audit_log` (hecho) | 1.5 |
+| Revisiones, paquetes y cuentas en `localStorage` | Cada historia agrega su parte a `connected-source.ts` | 1.6 a 1.9 |
 | Verificación previa de encuadre | MediaPipe en vivo con indicadores por capa, en `packages/capture` (hecho) | 1.3 |
 | Esqueleto sintético | Las tomas grabadas ya muestran sus puntos reales (hecho, 1.4); quedan sintéticas las de ejemplo y las del simulador | 2.x |
 | Resultado del reconocedor (panel de simulación) | ONNX Runtime Web + DTW (PC-04) | 2.2, 2.3 |

@@ -5,23 +5,31 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { TakePlayer } from "@/components/skeleton/take-player";
 import { MasterVideo } from "@/components/studio/master-video";
-import { Button, Card, EmptyState, Notice, PageHeader, SampleNote } from "@/components/ui/primitives";
+import { Button, Card, EmptyState, LinkButton, Notice, PageHeader, SampleNote } from "@/components/ui/primitives";
 import { ProvenanceBadge, StateBadge } from "@/components/ui/state-badge";
 import { useAppState, useMe, useSource } from "@/lib/data/provider";
 import { can } from "@/lib/domain/permissions.ts";
-import { qualityProblems, qualityWarnings, STATE_HELP, type Result } from "@/lib/domain/samples.ts";
-import { formatDate, percent, seconds } from "@/lib/format.ts";
+import { isFingerspelling } from "@/lib/capture/take-meta.ts";
+import { canTrim, qualityProblems, qualityWarnings, STATE_HELP, trimOf, type Result } from "@/lib/domain/samples.ts";
+import { percent, seconds } from "@/lib/format.ts";
 import { reviewsOf } from "@/lib/studio/selectors.ts";
 import { RecordingGate } from "./recording-gate";
 import { ReviewList } from "./review-list";
+import { SampleHistory } from "./sample-history";
+import { TrimPanel, type Range } from "./trim-panel";
 
+/** Cada toma empieza de cero: al pasar de la original a su recorte no se arrastran mensajes ni el tramo elegido. */
 export function SampleDetail({ id }: { id: string }) {
+  return <Detail key={id} id={id} />;
+}
+
+function Detail({ id }: { id: string }) {
   const { db, recording } = useAppState();
   const me = useMe();
   const source = useSource();
   const router = useRouter();
   const sample = db.samples.find((s) => s.id === id);
-  const [range, setRange] = useState<[number, number]>([0, 1]);
+  const [range, setRange] = useState<Range>([0, 1]);
   const [message, setMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
 
   const [busy, setBusy] = useState(false);
@@ -36,10 +44,8 @@ export function SampleDetail({ id }: { id: string }) {
   const draft = sample.state === "borrador";
   const problems = [...qualityProblems(sample, signer?.dominantHand ?? "derecha"), ...qualityWarnings(sample.quality)];
   const variant = db.variants.find((v) => v.id === sample.variantId);
-  const history = db.audit.filter((a) => a.entity === sample.id);
-  const total = sample.quality.durationMs;
-  const startMs = Math.round(range[0] * total);
-  const endMs = Math.round(range[1] * total);
+  const trimmed = trimOf(db.samples, sample.id);
+  const original = db.samples.find((s) => s.id === sample.derivedFrom);
 
   const act = async (fn: () => Result<unknown> | Promise<Result<unknown>>, success: string) => {
     setBusy(true);
@@ -65,41 +71,27 @@ export function SampleDetail({ id }: { id: string }) {
         }
       />
       <p className="-mt-3 mb-5 text-slate-700">{STATE_HELP[sample.state]}</p>
+      {original && (
+        <Notice kind="info" className="mb-4">
+          Este es un recorte de <Link href={`/studio/tomas/${original.id}`} className="underline">otra toma</Link>, que sigue igual.
+          {mine && original.state === "validado_autor" && " Si el recorte queda bien, retira la original para no publicar la misma seña dos veces."}
+        </Notice>
+      )}
+      {trimmed && (
+        <Notice kind="info" className="mb-4">
+          Esta toma ya tiene un <Link href={`/studio/tomas/${trimmed.id}`} className="underline">recorte</Link>.
+          {mine && draft && " «Enviar borradores» manda solo el recorte."}
+        </Notice>
+      )}
       {message && <Notice kind={message.kind} className="mb-4">{message.text}</Notice>}
       <div className="grid gap-6 xl:grid-cols-2">
         <Card>
           <h2 className="mb-3 text-lg font-bold">Tu toma</h2>
           {entry && <TakePlayer sample={sample} entry={entry} label="Reproducción del esqueleto de la toma" range={range} />}
-          {mine && draft && !sample.file && (
-            <fieldset className="mt-4 rounded-xl bg-slate-50 p-4">
-              <legend className="px-1 font-semibold">Recortar</legend>
-              <p className="text-sm text-slate-600">Quita los momentos antes y después de la seña. La toma recortada se guarda como archivo nuevo.</p>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <label className="text-sm font-semibold">
-                  Inicio: {seconds(startMs)}
-                  <input type="range" min={0} max={0.9} step={0.01} value={range[0]} onChange={(e) => setRange([Math.min(Number(e.target.value), range[1] - 0.1), range[1]])} className="mt-1 w-full accent-teal-700" />
-                </label>
-                <label className="text-sm font-semibold">
-                  Fin: {seconds(endMs)}
-                  <input type="range" min={0.1} max={1} step={0.01} value={range[1]} onChange={(e) => setRange([range[0], Math.max(Number(e.target.value), range[0] + 0.1)])} className="mt-1 w-full accent-teal-700" />
-                </label>
-              </div>
-              <Button
-                variant="secondary"
-                className="mt-3"
-                disabled={range[0] === 0 && range[1] === 1}
-                onClick={() => {
-                  void act(() => source.trimSample(sample.id, startMs, endMs), `Recortada a ${seconds(endMs - startMs)}.`);
-                  setRange([0, 1]);
-                }}
-              >
-                Aplicar recorte
-              </Button>
-            </fieldset>
-          )}
+          {mine && canTrim(sample) && <TrimPanel sample={sample} range={range} onRange={setRange} />}
         </Card>
         <div className="flex flex-col gap-6">
-          {entry && sample.file && <MasterVideo entry={entry} path={variant?.masterVideo ?? null} canEdit={false} />}
+          {entry && <MasterVideo entry={entry} path={variant?.masterVideo ?? null} canEdit={false} />}
           <Card>
             <h2 className="text-lg font-bold">Calidad</h2>
             <dl className="mt-3 grid grid-cols-2 gap-3">
@@ -120,7 +112,6 @@ export function SampleDetail({ id }: { id: string }) {
             {problems.length > 0 && <Notice kind="warn" className="mt-3">{problems.join(" ")}</Notice>}
             <p className="mt-3 break-all font-mono text-xs text-slate-500">sha256 {sample.sha256}</p>
             {sample.unregistered && <Notice kind="warn" className="mt-3">Guardada solo en este equipo. Se registra en la base al enviarla.</Notice>}
-            {sample.trim && <p className="mt-1 text-sm text-slate-600">Recortada de {seconds(sample.trim.startMs)} a {seconds(sample.trim.endMs)}.</p>}
             {mine && draft && (
               <div className="mt-4 flex flex-wrap gap-2">
                 <Button disabled={busy} onClick={() => void act(() => source.submitSample(sample.id), sample.provenance === "beta" ? "La validaste como autor." : "Enviada a revisión.")}>
@@ -139,24 +130,31 @@ export function SampleDetail({ id }: { id: string }) {
                 </Button>
               </div>
             )}
+            {mine && sample.state === "validado_autor" && <RetireButton busy={busy} onRetire={() => void act(() => source.retireSample(sample.id), "La retiraste. No entrará a los próximos paquetes.")} />}
+            {mine && entry && !isFingerspelling(entry) && <LinkButton variant="ghost" href={`/studio/grabar/${entry.id}`} className="mt-2">Grabar otra vez</LinkButton>}
           </Card>
           <Card>
             <h2 className="mb-3 text-lg font-bold">Revisiones</h2>
             <ReviewList reviews={reviewsOf(db, sample.id)} />
           </Card>
-          <Card>
-            <h2 className="mb-3 text-lg font-bold">Historial</h2>
-            <ol className="flex flex-col gap-2">
-              <li className="text-slate-700"><span className="text-sm text-slate-500">{formatDate(sample.createdAt)}</span> · Grabada por {signer?.displayName}</li>
-              {history.map((h) => (
-                <li key={h.id} className="text-slate-700">
-                  <span className="text-sm text-slate-500">{formatDate(h.at)}</span> · {h.detail}
-                </li>
-              ))}
-            </ol>
-          </Card>
+          <SampleHistory sample={sample} signerName={signer?.displayName} />
         </div>
       </div>
     </>
+  );
+}
+
+/** Retirar borra el archivo y no se deshace: pide confirmar. */
+function RetireButton({ busy, onRetire }: { busy: boolean; onRetire: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <Button variant="secondary" className="mt-4" onClick={() => setAsking(true)}>Retirar toma</Button>;
+  return (
+    <Notice kind="warn" className="mt-4">
+      <p>Se borra su archivo y no se puede deshacer. Si ya está en un paquete publicado, ese paquete no cambia.</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button disabled={busy} onClick={onRetire}>{busy ? "Retirando…" : "Sí, retirar"}</Button>
+        <Button variant="ghost" disabled={busy} onClick={() => setAsking(false)}>Cancelar</Button>
+      </div>
+    </Notice>
   );
 }

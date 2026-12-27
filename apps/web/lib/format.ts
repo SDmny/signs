@@ -12,3 +12,6 @@ export function seconds(ms: number): string {
 export function percent(x: number): string {
   return `${Math.round(x * 100)} %`;
 }
+
+/** Renglón del historial de un recorte. */
+export const trimText = (startMs: number, endMs: number) => `Recortada de otra toma, de ${seconds(startMs)} a ${seconds(endMs)}`;

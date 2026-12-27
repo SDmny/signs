@@ -12,7 +12,7 @@ type Props = Omit<SkeletonPlayerProps, "frames" | "fps" | "aspect" | "example"> 
 
 /** Los puntos de una toma: los grabados si tiene archivo; si es de ejemplo, un esqueleto inventado que lo dice. */
 export function TakePlayer({ sample, entry, ...player }: Props) {
-  if (sample.file === "falta") return <Notice kind="info">Los puntos de esta toma no están en este equipo. Un borrador se queda donde se grabó, y una toma descartada se borra.</Notice>;
+  if (sample.file === "falta") return <Notice kind="info">Los puntos de esta toma no están en este equipo. Un borrador se queda donde se grabó, y el archivo de una toma descartada o retirada se borra.</Notice>;
   if (!sample.file) return <SkeletonPlayer frames={framesForEntry(entry, sample.id)} {...player} />;
   return <RecordedTake key={sample.id} sample={sample} {...player} />;
 }

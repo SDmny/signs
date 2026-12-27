@@ -7,12 +7,12 @@
  * leyendo `state.db` y no saben de dónde viene cada tabla.
  */
 import { validateEntry, videoProblem } from "../domain/entry-rules.ts";
-import { provenanceFor, submitSample, type Result } from "../domain/samples.ts";
+import { provenanceFor, retireSample, submitSample, trimProblem, type Result } from "../domain/samples.ts";
 import type { DeviceTake, TakeStore } from "../capture/device-takes.ts";
 import { countByState } from "../studio/selectors.ts";
 import type { Entry, Sample, SampleState } from "../domain/types.ts";
 import type { Catalog } from "./catalog-rows.ts";
-import { deviceFailure, takePath, type CatalogStatus, type DataSource, type RecordingStatus, type State } from "./mock-source.ts";
+import { deviceFailure, makeTrim, takePath, type CatalogStatus, type DataSource, type RecordingStatus, type SampleEvent, type State } from "./mock-source.ts";
 import type { OwnRecords } from "./sample-rows.ts";
 
 /** Lo que la fuente necesita de Supabase; en las pruebas se cambia por uno falso. */
@@ -27,11 +27,15 @@ export interface CatalogGateway {
 export interface SamplesGateway {
   /** Perfil de señante, consentimientos y tomas de la cuenta. */
   load(userId: string): Promise<Result<OwnRecords>>;
-  /** Registra el borrador. Se puede repetir con la misma toma. */
+  /** Registra el borrador, sea una toma nueva o un recorte. Se puede repetir con la misma toma. */
   create(take: DeviceTake): Promise<Result<null>>;
   /** Sube el archivo y cambia el estado. Devuelve el estado nuevo. */
   submit(sample: Sample, bytes: Uint8Array): Promise<Result<SampleState>>;
-  discard(sampleId: string): Promise<Result<null>>;
+  /** Pasa el borrador a Rechazado y borra de Storage lo que haya dejado un envío a medias. */
+  discard(sample: Sample): Promise<Result<null>>;
+  /** Pasa la toma a Retirado y borra su archivo de Storage, salvo que ya esté en un paquete. */
+  retire(sample: Sample): Promise<Result<null>>;
+  history(sampleId: string): Promise<Result<SampleEvent[]>>;
   download(path: string): Promise<Result<Uint8Array>>;
 }
 
@@ -229,12 +233,51 @@ export function createConnectedSource(base: DataSource, gateway: CatalogGateway,
       return { ok: true, value: next };
     },
 
+    async trimSample(sampleId, startMs, endMs) {
+      const sample = findOwn(sampleId);
+      if (!sample || !signerId) return base.trimSample(sampleId, startMs, endMs);
+      const problem = trimProblem(sample, startMs, endMs);
+      if (problem) return fail(problem);
+      const local = sample.file === "equipo" ? await takes.get(sampleId).catch(() => undefined) : undefined;
+      if (sample.file === "equipo" && !local) return fail("El archivo de esta toma no está en este equipo.");
+      // La base liga el recorte con su original: tiene que conocerla antes.
+      if (sample.unregistered && local) {
+        const created = await remote.create(local);
+        if (!created.ok) return created;
+        setOwn(sampleId, { ...sample, unregistered: false });
+      }
+      const file: Result<Uint8Array> = local ? { ok: true, value: local.file.bytes } : await remote.download(sample.path);
+      if (!file.ok) return file;
+      const id = crypto.randomUUID();
+      const trimmed = await makeTrim(sample, file.value, { id, path: takePath(signerId, id), createdAt: new Date().toISOString(), startMs, endMs }, takes);
+      if (!trimmed.ok) return trimmed;
+      const saved = { ...trimmed.value.sample, unregistered: !(await remote.create(trimmed.value)).ok };
+      setOwn(id, saved);
+      return { ok: true, value: saved };
+    },
+
+    async retireSample(sampleId) {
+      const sample = findOwn(sampleId);
+      if (!sample) return base.retireSample(sampleId);
+      const check = retireSample(sample);
+      if (!check.ok) return check;
+      const retired = await remote.retire(sample);
+      if (retired.ok) setOwn(sampleId, { ...sample, state: check.value, file: "falta" });
+      return retired;
+    },
+
+    async sampleHistory(sampleId) {
+      const sample = findOwn(sampleId);
+      if (!sample) return base.sampleHistory(sampleId);
+      return sample.unregistered ? { ok: true, value: [] } : remote.history(sampleId);
+    },
+
     async discardSample(sampleId) {
       const sample = findOwn(sampleId);
       if (!sample) return base.discardSample(sampleId);
       if (sample.state !== "borrador") return fail("Solo se descartan borradores.");
       if (!sample.unregistered) {
-        const discarded = await remote.discard(sampleId);
+        const discarded = await remote.discard(sample);
         if (!discarded.ok) return discarded;
       }
       await takes.delete(sampleId).catch((err: unknown) => console.error("No se pudo borrar la toma de este equipo", err));

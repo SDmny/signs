@@ -136,8 +136,10 @@ export interface Sample {
   quality: QualityMetrics;
   path: string;
   sha256: string;
-  /** Recorte en ms dentro de la toma; null si no se ha recortado. */
+  /** Qué tramo de la original es este recorte, en ms; null si no es un recorte o si ya se leyó de la base. */
   trim: { startMs: number; endMs: number } | null;
+  /** Toma de la que salió este recorte (Historia 1.5). */
+  derivedFrom?: string;
   /** Solo en tomas grabadas de verdad (Historia 1.4); las de ejemplo no tienen archivo. */
   file?: TakeLocation;
   /** Falta registrarla en la base: no hubo conexión al terminar de extraerla. */
