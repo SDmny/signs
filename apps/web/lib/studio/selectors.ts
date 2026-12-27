@@ -34,8 +34,11 @@ export interface CoverageRow {
   progress: number;
 }
 
-/** Cobertura por entrada. Las tomas demo no cuentan: nunca entran a un paquete. */
-export function coverage(db: Db, packageId?: string): CoverageRow[] {
+/**
+ * Cobertura por entrada. Las tomas demo no cuentan: nunca entran a un paquete.
+ * `real`: conteos que ya hizo la base; sin ellos se cuentan las tomas de ejemplo.
+ */
+export function coverage(db: Db, packageId?: string, real?: Record<string, StateCounts>): CoverageRow[] {
   const bySample = new Map<string, Sample[]>();
   for (const s of db.samples) {
     if (s.provenance === "demo") continue;
@@ -46,7 +49,7 @@ export function coverage(db: Db, packageId?: string): CoverageRow[] {
   return db.entries
     .filter((e) => !packageId || e.packageId === packageId)
     .map((entry) => {
-      const counts = countByState(bySample.get(entry.id) ?? []);
+      const counts = real ? (real[entry.id] ?? countByState([])) : countByState(bySample.get(entry.id) ?? []);
       const done = counts.validado + counts.validado_autor;
       return { entry, counts, done, target: entry.targetTakes, progress: Math.min(1, done / entry.targetTakes) };
     });

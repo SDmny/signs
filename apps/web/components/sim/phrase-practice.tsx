@@ -7,7 +7,7 @@ import { Badge, Card, Notice, PageHeader } from "@/components/ui/primitives";
 import { useAppState } from "@/lib/data/provider";
 import { passed, type LayerFeedback } from "@/lib/sim/feedback.ts";
 import { framesForEntry } from "@/lib/skeleton/for-entry.ts";
-import { NON_MANUAL_LABEL } from "@/components/studio/catalog";
+import { NON_MANUAL_LABEL } from "@/lib/domain/non-manual.ts";
 import { SignAttempt, type AttemptResult } from "./attempt";
 import { LayerFeedbackList } from "./layer-feedback";
 

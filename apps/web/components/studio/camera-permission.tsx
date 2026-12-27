@@ -12,6 +12,8 @@ type Permission = "desconocido" | "concedido" | "pendiente" | "negado" | "sin-ca
  */
 export function CameraPermission() {
   const [state, setState] = useState<Permission>("desconocido");
+  // Si ya había permiso no hace falta ocupar espacio: el aviso «Listo» solo sale al darlo aquí.
+  const [asked, setAsked] = useState(false);
 
   useEffect(() => {
     let status: PermissionStatus | null = null;
@@ -34,6 +36,7 @@ export function CameraPermission() {
   }, []);
 
   const ask = async () => {
+    setAsked(true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
       stream.getTracks().forEach((t) => t.stop());
@@ -43,7 +46,7 @@ export function CameraPermission() {
     }
   };
 
-  if (state === "desconocido") return null;
+  if (state === "desconocido" || (state === "concedido" && !asked)) return null;
   return (
     <Card className="mb-6" aria-labelledby="permiso-camara">
       <h2 id="permiso-camara" className="text-lg font-bold">Permiso de cámara</h2>

@@ -2,9 +2,9 @@
  * Fuente de datos simulada. Guarda todo en memoria (y en localStorage del
  * navegador, si se le pasa) y aplica las mismas reglas que las funciones SQL.
  *
- * Concepto: las pantallas solo conocen la interfaz `DataSource`. Hoy la cumple
- * este archivo; en la Historia 1.1 la cumplirá un adaptador de Supabase y las
- * pantallas no cambian.
+ * Concepto: las pantallas solo conocen la interfaz `DataSource`. Sin Supabase la
+ * cumple este archivo; con Supabase, `connected-source.ts` lo envuelve y cambia la
+ * parte que ya está conectada (el catálogo, Historia 1.2).
  */
 import {
   arbitrateSample,
@@ -24,15 +24,26 @@ import type {
   RubricDimension,
   Sample,
 } from "../domain/types.ts";
+import { validateEntry, videoProblem, type VideoFile } from "../domain/entry-rules.ts";
+import type { StateCounts } from "../studio/selectors.ts";
 import { createSeed, type Db } from "./seed.ts";
 
 export interface Session {
   userId: string;
 }
 
+/** De dónde sale el catálogo y si ya se puede mostrar. */
+export type CatalogStatus =
+  | { origin: "ejemplo"; status: "ready" }
+  | { origin: "supabase"; status: "loading" }
+  | { origin: "supabase"; status: "error"; error: string }
+  /** `counts`: tomas reales por entrada; las que no aparecen tienen 0. */
+  | { origin: "supabase"; status: "ready"; counts: Record<string, StateCounts> };
+
 export interface State {
   db: Db;
   session: Session;
+  catalog: CatalogStatus;
 }
 
 export interface NewSampleInput {
@@ -45,8 +56,12 @@ export interface DataSource {
   subscribe(listener: () => void): () => void;
   signInAs(userId: string): void;
   reset(): void;
-  saveEntry(entry: Entry): Result<Entry>;
-  setMasterVideo(entryId: string, fileName: string): Result<string>;
+  /** Carga (o vuelve a cargar) el catálogo. Con datos de ejemplo no hace nada. */
+  loadCatalog(): Promise<void>;
+  saveEntry(entry: Entry): Promise<Result<Entry>>;
+  setMasterVideo(entryId: string, file: File, onProgress?: (fraction: number) => void): Promise<Result<string>>;
+  /** URL temporal para reproducir un video maestro. */
+  masterVideoUrl(path: string): Promise<Result<string>>;
   addSample(input: NewSampleInput): Result<Sample>;
   submitSample(sampleId: string): Result<Sample>;
   trimSample(sampleId: string, startMs: number, endMs: number): Result<Sample>;
@@ -74,7 +89,7 @@ const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const fail = <T>(error: string): Result<T> => ({ ok: false, error });
 
 function fresh(): State {
-  return { db: createSeed(), session: { userId: "u_autor" } };
+  return { db: createSeed(), session: { userId: "u_autor" }, catalog: { origin: "ejemplo", status: "ready" } };
 }
 
 function load(storage: KeyValueStorage | undefined): State {
@@ -84,7 +99,7 @@ function load(storage: KeyValueStorage | undefined): State {
     if (raw) {
       const saved = JSON.parse(raw) as State;
       // Los guiones no se editan en la app: siempre los de esta versión, sin tirar las tomas guardadas.
-      return { ...saved, db: { ...saved.db, dialogs: createSeed().dialogs } };
+      return { ...saved, db: { ...saved.db, dialogs: createSeed().dialogs }, catalog: { origin: "ejemplo", status: "ready" } };
     }
   } catch {
     storage.removeItem(STORAGE_KEY);
@@ -163,10 +178,13 @@ export function createMockSource(storage?: KeyValueStorage, now: () => Date = ()
       commit(fresh());
     },
 
-    saveEntry(entry) {
+    async loadCatalog() {},
+
+    async saveEntry(entry) {
       const user = me();
       if (user.role !== "admin" && user.role !== "curator") return fail("Solo Administrador y Curador editan el catálogo.");
-      if (!entry.gloss.trim() || !entry.spanish.trim()) return fail("La glosa y el español son obligatorios.");
+      const problem = Object.values(validateEntry(entry))[0];
+      if (problem) return fail(problem);
       const exists = state.db.entries.some((e) => e.id === entry.id);
       mutate(
         (db) => {
@@ -183,11 +201,12 @@ export function createMockSource(storage?: KeyValueStorage, now: () => Date = ()
       return ok(entry);
     },
 
-    setMasterVideo(entryId, fileName) {
+    async setMasterVideo(entryId, file: VideoFile) {
       const user = me();
       if (user.role !== "admin" && user.role !== "curator") return fail("Solo Administrador y Curador suben videos maestros.");
-      if (!/\.(mp4|webm|mov)$/i.test(fileName)) return fail("El video maestro debe ser MP4, WebM o MOV.");
-      const path = `master/${entryId}.${fileName.split(".").pop()?.toLowerCase()}`;
+      const problem = videoProblem(file);
+      if (problem) return fail(problem);
+      const path = `master/${entryId}.${file.type === "video/webm" ? "webm" : "mp4"}`;
       mutate(
         (db) => (db.variants = db.variants.map((v) => (v.entryId === entryId ? { ...v, masterVideo: path } : v))),
         "variant.master_video",
@@ -195,6 +214,10 @@ export function createMockSource(storage?: KeyValueStorage, now: () => Date = ()
         `Subió el video maestro de ${entryName(entryId)}`,
       );
       return ok(path);
+    },
+
+    async masterVideoUrl() {
+      return fail("En modo demostración el video no se guarda; se muestra un esqueleto.");
     },
 
     addSample({ entryId, quality }) {

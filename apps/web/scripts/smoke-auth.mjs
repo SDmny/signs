@@ -5,8 +5,11 @@
 //
 // Recorre el "Verify" de la historia: sin sesión no se entra al Studio; sin invitación no
 // hay cuenta; el autor invitado se registra, entra como Administrador y ve el aviso de cámara.
+// Historia 1.2: el autor crea una frase con su rasgo no manual y su video maestro, y la ve en
+// el catálogo con 0 tomas; una cuenta demo de Curador lee el catálogo pero no lo edita.
 import { randomUUID } from "node:crypto";
 import { startHarness } from "./harness.mjs";
+import { testMp4 } from "./test-video.mjs";
 
 // Contraseña nueva en cada corrida (no hay credenciales fijas en el código).
 const PASSWORD = process.env.SMOKE_PASSWORD ?? `prueba-${randomUUID()}`;
@@ -73,7 +76,67 @@ try {
   await page.waitForURL(/\/studio$/);
   ok("Cerrar sesión y volver a entrar");
 
-  // 6. Una cuenta demo muestra su marca y su rol.
+  // 6. Catálogo real: las 10 frases de la beta con 0 tomas (Historia 1.2).
+  const phrase = page.getByRole("link", { name: /¿Cuál es tu nombre\?/ });
+  await phrase.filter({ hasText: "0 tomas" }).filter({ hasText: "Falta video maestro" }).waitFor();
+  ok("El catálogo sale de la base, con el estado y las tomas de cada frase");
+
+  // 7. Sin glosa no se guarda y se señala el campo.
+  await page.getByRole("link", { name: "Nueva entrada" }).click();
+  await page.getByLabel("Español").fill("¿Te duele al respirar?");
+  await page.getByLabel("Categoría").fill("Médicas");
+  await page.getByRole("button", { name: "Crear entrada" }).click();
+  await page.getByText("Escribe la glosa").waitFor();
+  if ((await page.getByLabel("Glosa").getAttribute("aria-invalid")) !== "true") throw new Error("La glosa vacía no quedó señalada");
+  ok("Sin glosa no se guarda y el campo queda señalado");
+
+  // 8. Frase completa, con un rasgo de la frase y otro de una sola seña.
+  await page.getByLabel("Glosa").fill("tú respirar dolor");
+  await page.getByRole("checkbox", { name: /Pregunta sí\/no/ }).check();
+  await page.getByText("Solo en una seña (opcional)").click();
+  await page.getByRole("group", { name: "3. DOLOR" }).getByRole("button", { name: "Intensidad" }).click();
+  await page.getByRole("button", { name: "Agregar DOLOR" }).click();
+  await page.getByRole("button", { name: "Crear entrada" }).click();
+  await page.waitForURL(/\/studio\/frases\/phr_tu_respirar_dolor$/);
+  await page.getByText("Esta entrada aún no tiene video maestro").waitFor();
+  ok("La frase se guardó con sus rasgos no manuales");
+
+  // 9. Video maestro: un archivo que no es video se rechaza; un MP4 de 10 MB se sube y se reproduce.
+  const file = page.getByLabel("Archivo del video maestro");
+  await file.setInputFiles({ name: "notas.txt", mimeType: "text/plain", buffer: Buffer.from("hola") });
+  await page.getByText("Ese archivo no es un video").waitFor();
+  await file.setInputFiles({ name: "maestro.mp4", mimeType: "video/mp4", buffer: await testMp4(context, BASE, 10 * 1024 * 1024) });
+  await page.getByText("Video maestro guardado.").waitFor({ timeout: 60_000 });
+  const plays = () =>
+    page.locator("video").evaluate(async (v) => {
+      await v.play();
+      return v.videoWidth > 0 && v.muted;
+    });
+  await page.locator("video").waitFor();
+  if (!(await plays())) throw new Error("El video maestro no se reproduce");
+  ok("Se subió un MP4 de 10 MB y la ficha lo reproduce sin sonido");
+
+  // 10. Todo sigue ahí al recargar, y el catálogo la muestra con 0 tomas.
+  await page.reload();
+  await page.locator("video").waitFor();
+  await page.getByText("En DOLOR:").waitFor();
+  await page.getByRole("navigation", { name: "Ruta" }).getByRole("link", { name: "Catálogo" }).click();
+  await page.getByLabel("Buscar").fill("tu respirar");
+  await page.getByRole("link", { name: /¿Te duele al respirar\?/ }).filter({ hasText: "0 tomas" }).filter({ hasText: "Lista para grabar" }).waitFor();
+  ok("La frase nueva aparece en el catálogo con 0 tomas");
+
+  // 11. El Curador demo lee el catálogo real, pero no lo edita.
+  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await page.waitForURL(/\/ingresar/);
+  await page.getByRole("button", { name: /Créala aquí/ }).click();
+  await fill("curador@demo.local");
+  await page.getByRole("button", { name: "Crear cuenta" }).click();
+  await page.waitForURL(/\/studio$/);
+  await page.getByRole("link", { name: /¿Te duele al respirar\?/ }).waitFor();
+  if (await page.getByRole("link", { name: "Nueva entrada" }).count()) throw new Error("La cuenta demo no debe editar el catálogo");
+  ok("El Curador demo ve el catálogo sin botones para editarlo");
+
+  // 12. Una cuenta demo muestra su marca y su rol.
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await page.waitForURL(/\/ingresar/);
   await page.getByRole("button", { name: /Créala aquí/ }).click();

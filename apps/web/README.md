@@ -46,7 +46,7 @@ lib/supabase/  clientes de Supabase para el navegador
 
 ## Conceptos clave
 
-- **Fuente de datos intercambiable.** Las pantallas solo conocen la interfaz `DataSource` (`lib/data/mock-source.ts`). Hoy la cumple una versión en memoria que aplica las mismas reglas que las funciones SQL de la arquitectura (`submit_sample`, `review_sample`, `arbitrate_sample`…). Las tablas ya están en `supabase/migrations` (Historia 1.1); el adaptador de Supabase con la misma interfaz llega con las historias que lo usan y las pantallas no cambian.
+- **Fuente de datos intercambiable.** Las pantallas solo conocen la interfaz `DataSource` (`lib/data/mock-source.ts`). Hoy la cumple una versión en memoria que aplica las mismas reglas que las funciones SQL de la arquitectura (`submit_sample`, `review_sample`, `arbitrate_sample`…). Con Supabase configurado, `lib/data/connected-source.ts` envuelve esa versión y cambia solo lo que ya está conectado (el catálogo, Historia 1.2); el resto sigue con datos de ejemplo y las pantallas no cambian.
 - **Lógica pura separada de la UI.** Las reglas (estados, permisos, diálogo, tarjetas) son funciones sin React en `lib/`, con pruebas de unidad al 100 % de líneas. La UI solo las llama; así SonarQube mide la lógica y la prueba de humo cubre las pantallas.
 - **Permisos en dos capas.** `lib/domain/permissions.ts` copia la matriz de la arquitectura para no mostrar botones que la base rechazaría, pero la seguridad real la ponen las políticas por fila (RLS) de Supabase (AD-04).
 - **Cache Components de Next.js 16.** Las rutas dinámicas (`/studio/frases/[id]`) leen sus parámetros dentro de `<Suspense>` (`components/ui/route-param.tsx`): Next arma una cáscara estática en el build y llena el contenido al abrirla.
@@ -57,9 +57,10 @@ lib/supabase/  clientes de Supabase para el navegador
 | Simulado hoy | Se reemplaza con | Historia |
 | --- | --- | --- |
 | Cuentas «Ver como» | Supabase Auth con invitación y rol en el JWT (hecho, con variables de entorno) | 1.1 |
-| Datos en `localStorage` | Adaptador de Supabase para `DataSource` (las tablas y RLS ya existen) | 1.7 en adelante |
+| Catálogo, ficha y video maestro | Tablas y bucket `reference/` de Supabase (hecho, con variables de entorno) | 1.2 |
+| Tomas, revisiones, paquetes y cuentas en `localStorage` | Cada historia agrega su parte a `connected-source.ts` | 1.4 a 1.9 |
 | Verificación previa de encuadre (casilla) | MediaPipe en vivo con indicadores por capa | 1.3 |
 | Extracción de puntos (barra de progreso) | Holistic cuadro por cuadro sobre el video grabado (PC-01) y codec `.lsm.json.gz` (PC-03) | 1.4 |
-| Esqueleto sintético | Toma real decodificada y video maestro | 1.2, 1.4 |
+| Esqueleto sintético | Video maestro real en la ficha (hecho, 1.2); toma real decodificada | 1.4 |
 | Resultado del reconocedor (panel de simulación) | ONNX Runtime Web + DTW (PC-04) | 2.2, 2.3 |
 | Descarga de paquetes | Service worker con caché por hash | 2.5, 2.6 |

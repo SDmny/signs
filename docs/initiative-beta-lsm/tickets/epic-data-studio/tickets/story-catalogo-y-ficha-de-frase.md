@@ -9,7 +9,7 @@ context:
   - docs/initiative-beta-lsm/prd-beta-lsm/prd-beta-lsm.md
   - docs/initiative-beta-lsm/arch-spine-beta-lsm/arch-spine-beta-lsm.md
 after: [1]
-refined: false
+refined: true
 hitl: false
 risk: low
 ---
@@ -39,7 +39,7 @@ El autor registra cada frase con su información lingüística, para que cada to
 | Case / ID | Input / Condition | Expected Observable Output | Check Method |
 | --- | --- | --- | --- |
 | E01-REQ-01 | Frase completa | Aparece en el catálogo con 0 tomas | Playwright |
-| E01-REQ-02 | Marcar "pregunta sí/no" en la frase | Se guarda en `entries.non_manual` | Vitest + pgTAP |
+| E01-REQ-02 | Marcar "pregunta sí/no" en la frase | Se guarda en `entries.non_manual` | node:test + pgTAP |
 | E01-REQ-03 | Subir MP4 de 10 MB | La ficha reproduce el video | Playwright |
 | Glosa vacía | Guardar sin glosa | No se guarda, campo señalado | Playwright |
 | INV-5 | `contributor` intenta crear entrada | Error de política | pgTAP |
@@ -53,6 +53,11 @@ Verify: El autor crea una frase con glosa, rasgo "pregunta sí/no" y video maest
 - architecture — docs/initiative-beta-lsm/arch-spine-beta-lsm/arch-spine-beta-lsm.md, tablas `entries`, `variants`, `packages`
 
 ## Notes
+
+- Decision: 2026-12-27 — El catálogo aprobado (10 frases, vocabulario, letras y números) se carga con la migración, para que la base de la beta no empiece vacía.
+- Decision: 2026-12-27 — Leen el catálogo los roles que graban o lo editan; el Estudiante recibirá las frases desde los paquetes publicados (Historia 1.6). Las cuentas `is_demo` lo leen y no lo cambian (AD-04).
+- Decision: 2026-12-27 — "Por segmento" significa por seña de la glosa: `{"type", "scope": "segment", "segment": posición, "gloss"}` en `entries.non_manual`.
+- Decision: 2026-12-27 — El estado de una entrada se calcula: Falta video maestro, Lista para grabar, Grabando, Completa. No se guarda.
 
 - Assumption: El límite de 50 MB por video maestro cabe en la capa gratuita de Storage; se ajusta si PC-05 dice otra cosa.
 - Assumption: La lista fija de rasgos no manuales es la de la Fase 1 (pregunta qu, pregunta sí/no, negación, intensidad, inclinación de cabeza o torso, mirada, gestos de boca).

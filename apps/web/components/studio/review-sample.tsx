@@ -10,7 +10,7 @@ import { useAppState, useMe, useSource } from "@/lib/data/provider";
 import { can } from "@/lib/domain/permissions.ts";
 import type { Decision, RubricDimension } from "@/lib/domain/types.ts";
 import { framesForEntry } from "@/lib/skeleton/for-entry.ts";
-import { NON_MANUAL_LABEL } from "./catalog";
+import { NON_MANUAL_LABEL } from "@/lib/domain/non-manual.ts";
 import { RUBRIC } from "./review-list";
 
 export function ReviewSample({ id }: { id: string }) {

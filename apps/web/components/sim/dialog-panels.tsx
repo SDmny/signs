@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { SkeletonPlayer } from "@/components/skeleton/skeleton-player";
-import { NON_MANUAL_LABEL } from "@/components/studio/catalog";
+import { NON_MANUAL_LABEL } from "@/lib/domain/non-manual.ts";
 import { Badge, Button } from "@/components/ui/primitives";
 import type { DialogTurn, Entry } from "@/lib/domain/types.ts";
 import { framesForEntry } from "@/lib/skeleton/for-entry.ts";

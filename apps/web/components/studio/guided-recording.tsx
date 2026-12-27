@@ -12,7 +12,7 @@ import { MIN_QUALITY } from "@/lib/domain/samples.ts";
 import type { QualityMetrics } from "@/lib/domain/types.ts";
 import { percent, seconds } from "@/lib/format.ts";
 import { framesForEntry } from "@/lib/skeleton/for-entry.ts";
-import { NON_MANUAL_LABEL } from "./catalog";
+import { NON_MANUAL_LABEL } from "@/lib/domain/non-manual.ts";
 
 type Phase = "preparar" | "cuenta" | "grabando" | "extrayendo" | "resultado";
 
@@ -25,7 +25,7 @@ interface Check {
 }
 
 export function GuidedRecording({ id }: { id: string }) {
-  const { db } = useAppState();
+  const { db, catalog } = useAppState();
   const me = useMe();
   const source = useSource();
   const entry = db.entries.find((e) => e.id === id);
@@ -84,6 +84,7 @@ export function GuidedRecording({ id }: { id: string }) {
     return () => window.clearInterval(t);
   }, [phase]);
 
+  if (catalog.status === "loading") return <p role="status" className="p-6 text-slate-600">Cargando…</p>;
   if (!entry) return <EmptyState title="No encontramos esa entrada" />;
   if (!can(me.role, "sample.record")) return <NoAccess what="grabar tomas" />;
 
