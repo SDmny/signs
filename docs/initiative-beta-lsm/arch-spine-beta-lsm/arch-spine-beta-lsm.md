@@ -326,7 +326,7 @@ El Simulador y el modo vocabulario comparten `packages/inference`: segmentan la 
 
 ### Diálogos
 
-Un guion en `dialogs` es una lista de turnos: video del instructor, entradas aceptadas como respuesta y siguiente turno según la respuesta. El motor de diálogo es una máquina de estados que no depende del modelo, para poder agregar escenarios sin código.
+Un guion en `dialogs` es una lista de turnos: pregunta del personal (video y entrada del catálogo), entradas aceptadas como respuesta, respuesta del paciente en video y siguiente turno. El mismo guion sirve para los dos papeles del estudiante, personal o paciente; solo cambia quién seña frente a la cámara y quién sale en video. El motor de diálogo es una máquina de estados que no depende del modelo, para poder agregar escenarios sin código.
 
 ### Vocabulario
 

@@ -80,7 +80,7 @@ Son 27 requisitos funcionales y 8 no funcionales; la columna "Origen" enlaza cad
 | FR18 | Tablero de cobertura: tomas por frase, región, perfil y estado | RF-23 |
 | FR19 | Captura sin conexión con cola de sincronización | RF-10 |
 | FR20 | Señas sueltas de vocabulario como entradas del catálogo, reutilizables en frases | Vocabulario |
-| FR21 | El simulador reproduce un diálogo: video del instructor, turno del estudiante, siguiente turno | Simulador |
+| FR21 | El simulador reproduce un diálogo en el papel que elija el estudiante (personal o paciente): video de la otra persona, turno del estudiante, siguiente turno | Simulador |
 | FR22 | El simulador reconoce la frase del estudiante en el dispositivo | Simulador |
 | FR23 | Retroalimentación separada de manos, trayectoria y expresión facial | Simulador |
 | FR24 | Perfiles de estudiante (Paramédico, Recepción, Trabajo Social) y descarga de paquetes por perfil | RF-24 |
@@ -126,7 +126,7 @@ La interfaz debe hacer visible lo que la cámara entiende: el esqueleto y la car
 | Tablero de cobertura | Studio | Tomas por frase, región, perfil y estado |
 | Usuarios y bitácora | Studio | Alta de cuentas, roles y registro de acciones |
 | Inicio del estudiante | Simulador | Elegir perfil, descargar paquetes, ver progreso |
-| Diálogo | Simulador | Instructor en video, cámara del estudiante, retroalimentación por capa |
+| Diálogo | Simulador | Elegir papel, la otra persona en video, cámara del estudiante, retroalimentación por capa |
 | Resumen del diálogo | Simulador | Frases logradas y qué practicar |
 | Mazo de tarjetas | Vocabulario | Tarjetas pendientes de hoy, modo reconocimiento o producción |
 | Tarjeta | Vocabulario | Video o palabra, respuesta del estudiante, evaluación y calificación de dificultad |
@@ -282,10 +282,11 @@ Como estudiante, quiero saber si fallé en las manos, en el movimiento o en la c
 
 Como estudiante, quiero practicar una conversación completa, para entrenar una situación real y no frases sueltas.
 
-1. Un escenario de 3 a 4 turnos: el instructor en video pregunta, el estudiante responde en LSM, el diálogo avanza (FR21).
-2. Si la respuesta no se reconoce, el instructor la pide otra vez y se muestra la retroalimentación.
+1. Un escenario de 3 a 4 turnos con dos papeles a elegir (FR21). Como **personal**, el estudiante hace las preguntas en LSM y el paciente contesta en video. Como **paciente**, el personal pregunta en video y el estudiante contesta en LSM.
+2. Si la seña no se reconoce, se muestra la retroalimentación y el estudiante puede repetirla.
 3. Al final hay un resumen con frases logradas y qué practicar.
-4. El guion del diálogo vive en un archivo JSON, para agregar escenarios sin código.
+4. El guion del diálogo vive en un archivo JSON que sirve para los dos papeles, para agregar escenarios sin código.
+5. El estudiante puede cambiar de papel durante el diálogo (empieza de nuevo desde el turno 1) o al terminar, y su progreso se guarda por papel.
 
 ### Historia 2.5: Modo demo sin conexión y aviso de beta
 
