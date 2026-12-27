@@ -9,6 +9,7 @@ import { can } from "@/lib/domain/permissions.ts";
 import { nextBetaVersion, samplesForPackage } from "@/lib/domain/samples.ts";
 import type { Package, PackageVersion } from "@/lib/domain/types.ts";
 import { formatDate } from "@/lib/format.ts";
+import { diffText, versionDiff } from "@/lib/studio/version-diff.ts";
 import { CatalogGate } from "./catalog-gate";
 import { RecordingGate } from "./recording-gate";
 
@@ -92,8 +93,10 @@ function PackageCard({ pkg, onMessage }: { pkg: Package; onMessage: (message: Me
   const [busy, setBusy] = useState(false);
 
   const entryIds = new Set(db.entries.filter((e) => e.packageId === pkg.id).map((e) => e.id));
-  const eligible = samplesForPackage(db.samples, db.consents, entryIds).length;
+  const eligibleIds = samplesForPackage(db.samples, db.consents, entryIds).map((s) => s.id);
+  const eligible = eligibleIds.length;
   const versions = db.packageVersions.filter((v) => v.packageId === pkg.id).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+  const latest = versions.at(0);
   const next = nextBetaVersion(versions.map((v) => v.version), bump);
 
   const publish = async () => {
@@ -126,7 +129,7 @@ function PackageCard({ pkg, onMessage }: { pkg: Package; onMessage: (message: Me
             <p className="mt-2 text-slate-600">Ninguna todavía.</p>
           ) : (
             <ul className="mt-2 flex flex-col gap-2">
-              {versions.map((v) => (
+              {versions.map((v, i) => (
                 <li key={v.id} className="rounded-xl bg-slate-50 p-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <strong className="font-mono">{v.version}</strong>
@@ -134,6 +137,9 @@ function PackageCard({ pkg, onMessage }: { pkg: Package; onMessage: (message: Me
                     <Badge tone="slate">norm v{v.normVersion}</Badge>
                     <span className="ml-auto text-sm text-slate-600">{formatDate(v.publishedAt)}</span>
                   </div>
+                  {i + 1 < versions.length && (
+                    <p className="mt-1 text-sm text-slate-700">Cambios desde {versions[i + 1].version}: {diffText(versionDiff(versions[i + 1].sampleIds, v.sampleIds))}</p>
+                  )}
                   {v.notes && <p className="mt-1 text-slate-700">{v.notes}</p>}
                   <p className="mt-1 break-all font-mono text-xs text-slate-500">manifiesto sha256 {v.manifestSha256}</p>
                   <Button variant="ghost" className="mt-1 px-2 py-1 text-sm" onClick={() => void download(v)}>Descargar manifiesto</Button>
@@ -164,6 +170,9 @@ function PackageCard({ pkg, onMessage }: { pkg: Package; onMessage: (message: Me
               ? "Todavía no hay tomas validadas para publicar."
               : `Se publicará ${next} con ${takesText(eligible)}. Las tomas demo nunca entran, y de una toma recortada entra solo el recorte.`}
           </p>
+          {latest && eligible > 0 && (
+            <p className="mt-2 font-semibold text-teal-900">Cambios desde {latest.version}: {diffText(versionDiff(latest.sampleIds, eligibleIds))}</p>
+          )}
           <Button type="submit" className="mt-3" disabled={busy || eligible === 0}>{busy ? "Publicando…" : `Publicar ${next}`}</Button>
         </form>
       </div>
