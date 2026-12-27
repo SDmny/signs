@@ -41,12 +41,17 @@ export async function checkNoConsent(browser, base) {
   }
 }
 
-/** Graba una toma con manos libres y la termina con el botón a los `ms`. */
+/** Graba una toma con manos libres y la termina con el botón a los `ms`, si no terminó sola antes. */
 export async function recordTake(page, ms = 2500) {
   await page.getByRole("button", { name: "Grabar con manos libres" }).click({ timeout: 60_000 });
   await page.getByText("¡Ya! Grabando").waitFor({ timeout: 60_000 });
   await page.waitForTimeout(ms);
-  await page.getByRole("button", { name: "Terminar" }).click();
+  // La toma también termina sola a los 6 s. En un equipo muy lento eso puede pasar antes de que
+  // llegue el clic: entonces el botón desaparece y no hay nada que pulsar.
+  const finish = page.getByRole("button", { name: "Terminar" });
+  const gone = finish.waitFor({ state: "detached", timeout: 30_000 });
+  await Promise.any([finish.click({ timeout: 30_000 }), gone]);
+  await gone;
 }
 
 /** Desde la página de una toma, quita el primer 20 % y espera la página del recorte. Devuelve su identificador. */
