@@ -204,6 +204,7 @@ export function createMockSource(storage?: KeyValueStorage, now: () => Date = ()
       return () => listeners.delete(listener);
     },
     signInAs(userId) {
+      if (userId === state.session.userId) return; // sin cambios no se avisa: AccountProvider lo llama cada vez que cambian los perfiles
       if (!state.db.profiles.some((p) => p.id === userId && p.active)) return;
       commit(withStatus(state.db, { userId }));
     },

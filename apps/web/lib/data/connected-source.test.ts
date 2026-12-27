@@ -242,6 +242,18 @@ test("tomas reales: reemplazan solo a las de ejemplo de la cuenta; sin cuenta de
     assert.match((r as { error: string }).error, /Historia/);
 });
 
+test("volver a elegir la misma cuenta no avisa: si avisara, AccountProvider entraría en un ciclo sin fin", async () => {
+  const { base, gateway } = setup();
+  const src = connect(base, gateway);
+  await src.loadSamples(USER);
+  let changes = 0;
+  src.subscribe(() => changes++);
+  src.signInAs(src.getState().session.userId);
+  assert.equal(changes, 0);
+  src.signInAs("u_curador");
+  assert.equal(changes, 1);
+});
+
 test("grabar, enviar y descartar con Supabase; el borrador se queda en el equipo hasta enviarlo (AD-11)", async () => {
   const { base, gateway } = setup();
   const { remote, calls } = remoteSamples();

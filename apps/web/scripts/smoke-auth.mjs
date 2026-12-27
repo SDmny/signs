@@ -178,6 +178,7 @@ try {
   if (errors.length) throw new Error(`Errores en la página:\n${errors.join("\n")}`);
   console.log("Prueba de humo de cuentas completa.");
 } catch (e) {
+  if (errors.length) console.error(`Errores en la página:\n${errors.join("\n")}`);
   for (const ctx of browser.contexts())
     for (const pg of ctx.pages())
       console.error(

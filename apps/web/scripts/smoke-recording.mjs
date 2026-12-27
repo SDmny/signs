@@ -7,7 +7,12 @@ const MAX_BYTES = 1024 * 1024;
 /** Enciende la cámara y espera los cinco indicadores en verde. */
 export async function turnOnCamera(page) {
   await page.getByRole("button", { name: "Encender cámara" }).click();
-  await page.locator('[data-check][data-state="ok"]').nth(4).waitFor({ timeout: 90_000 });
+  try {
+    await page.locator('[data-check][data-state="ok"]').nth(4).waitFor({ timeout: 90_000 });
+  } catch (err) {
+    const seen = await page.locator("[data-check]").allInnerTexts();
+    throw new Error(`La cámara no quedó lista: ${seen.join(" | ").replaceAll("\n", ": ")}`, { cause: err });
+  }
 }
 
 /** Mide el rostro neutral, que abre la sesión de grabación. */
@@ -52,7 +57,7 @@ async function deviceTakes(page) {
     () =>
       new Promise((resolve, reject) => {
         const open = indexedDB.open("signs-tomas");
-        open.onerror = () => reject(open.error);
+        open.onerror = () => reject(new Error(`IndexedDB no abrió: ${open.error}`));
         open.onsuccess = () => {
           const all = open.result.transaction("tomas").objectStore("tomas").getAll();
           all.onsuccess = () => {
