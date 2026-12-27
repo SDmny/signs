@@ -50,6 +50,8 @@ lib/supabase/  clientes de Supabase para el navegador
 - **Lógica pura separada de la UI.** Las reglas (estados, permisos, diálogo, tarjetas) son funciones sin React en `lib/`, con pruebas de unidad al 100 % de líneas. La UI solo las llama; así SonarQube mide la lógica y la prueba de humo cubre las pantallas.
 - **Permisos en dos capas.** `lib/domain/permissions.ts` copia la matriz de la arquitectura para no mostrar botones que la base rechazaría, pero la seguridad real la ponen las políticas por fila (RLS) de Supabase (AD-04).
 - **Cache Components de Next.js 16.** Las rutas dinámicas (`/studio/frases/[id]`) leen sus parámetros dentro de `<Suspense>` (`components/ui/route-param.tsx`): Next arma una cáscara estática en el build y llena el contenido al abrirla.
+- **Verificación previa.** `components/camera/use-live-detection.ts` corre MediaPipe sobre cada cuadro que puede y mete el resultado en una ventana de 1 s; un indicador pasa a verde si la capa se vio en 70 % o más de esos cuadros, así no parpadea por una pérdida de un instante. Los umbrales están en `packages/capture/src/precheck.ts`.
+- **Nada sale del navegador.** MediaPipe 1.3.0 manda métricas de uso a Google (no video ni puntos) y no trae opción para apagarlas. La cabecera `Content-Security-Policy: connect-src` de `next.config.ts` solo permite conectarse a la app y a Supabase, así que el navegador las bloquea. En la consola verás un aviso rojo de `odml.pa.googleapis.com`: es ese bloqueo funcionando.
 - **Datos del estudiante en su dispositivo.** Perfil, progreso y tarjetas viven en el navegador (`lib/device-store.ts`); nada sale del equipo (INV-1).
 
 ## Qué falta conectar (y en qué historia)
@@ -59,7 +61,7 @@ lib/supabase/  clientes de Supabase para el navegador
 | Cuentas «Ver como» | Supabase Auth con invitación y rol en el JWT (hecho, con variables de entorno) | 1.1 |
 | Catálogo, ficha y video maestro | Tablas y bucket `reference/` de Supabase (hecho, con variables de entorno) | 1.2 |
 | Tomas, revisiones, paquetes y cuentas en `localStorage` | Cada historia agrega su parte a `connected-source.ts` | 1.4 a 1.9 |
-| Verificación previa de encuadre (casilla) | MediaPipe en vivo con indicadores por capa | 1.3 |
+| Verificación previa de encuadre | MediaPipe en vivo con indicadores por capa, en `packages/capture` (hecho) | 1.3 |
 | Extracción de puntos (barra de progreso) | Holistic cuadro por cuadro sobre el video grabado (PC-01) y codec `.lsm.json.gz` (PC-03) | 1.4 |
 | Esqueleto sintético | Video maestro real en la ficha (hecho, 1.2); toma real decodificada | 1.4 |
 | Resultado del reconocedor (panel de simulación) | ONNX Runtime Web + DTW (PC-04) | 2.2, 2.3 |

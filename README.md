@@ -33,6 +33,7 @@ apps/web/        la app Next.js (Studio, Simulador, Vocabulario)
 packages/schema  esquema 1.1.0 de las tomas, paquetes y modelos (JSON Schema)
 packages/codec   leer y escribir .lsm.json.gz y validarlos contra el esquema
 packages/norm    normalización v1 y rasgos f1 (mismos números que ml/, comprobado con tomas doradas)
+packages/capture cámara, detección en vivo con MediaPipe, verificación previa y dibujo de landmarks
 ml/              Python: lectura de tomas y normalización (luego entrenamiento y ONNX)
 supabase/        migraciones, semilla y pruebas pgTAP de la base
 fixtures/golden  tomas doradas: el contrato entre TypeScript y Python
@@ -49,7 +50,7 @@ git clone https://github.com/SDmny/signs.git
 cd signs
 pnpm install
 pnpm --filter @signs/web exec playwright install chromium   # una vez: el navegador de las pruebas de humo
-pnpm dev           # http://localhost:3000 en modo demostración (datos de ejemplo, «Ver como»)
+pnpm dev           # http://localhost:3000 en modo demostración (la primera vez descarga los modelos de MediaPipe, 17 MB)
 pnpm test          # pruebas de unidad de packages/ y de la lógica de la app
 pnpm smoke:dev     # con `pnpm dev` abierto: recorre la beta en Chromium (así se prueba en Windows)
 ```

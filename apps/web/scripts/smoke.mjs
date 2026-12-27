@@ -3,9 +3,12 @@
 // Contribuidor, revisar como intérprete y persona sorda, arbitrar como Curador,
 // completar el diálogo de urgencias en los dos papeles y calificar una tarjeta.
 // Uso: pnpm build && pnpm smoke   (o `pnpm smoke:dev` con `pnpm dev` abierto en otra terminal)
+import { checkCamera } from "./smoke-camera.mjs";
 import { startHarness } from "./harness.mjs";
+import { personVideos } from "./test-person.mjs";
 
-const { base: BASE, browser, ok, waitForServer, close } = await startHarness(3210);
+const videos = await personVideos();
+const { base: BASE, browser, ok, waitForServer, close } = await startHarness(3210, { video: videos.complete });
 const errors = [];
 
 try {
@@ -43,11 +46,10 @@ try {
   await go("/studio/grabar/phr_urg_008");
   await as("Contribuidor demo · Contribuidor");
   await page.getByRole("button", { name: "Encender cámara" }).click();
-  await page.getByText("Confirmo que mi rostro").click();
-  const record = page.getByRole("button", { name: "Grabar toma" });
-  await waitEnabled(record);
-  await record.click();
-  await page.getByRole("button", { name: "Detener" }).click({ timeout: 10_000 });
+  // Una persona encuadrada: los cinco indicadores en verde y la grabación con manos libres empieza sola.
+  await page.locator('[data-check][data-state="ok"]').nth(4).waitFor({ timeout: 90_000 });
+  await page.getByRole("button", { name: "Grabar con manos libres" }).click();
+  await page.getByRole("button", { name: "Detener" }).click({ timeout: 30_000 });
   await page.getByRole("button", { name: "Guardar como borrador" }).click({ timeout: 10_000 });
   ok("Contribuidor grabó una toma con la cámara simulada");
 
@@ -116,16 +118,11 @@ try {
   await page.getByText("Repasadas hoy: 1").waitFor();
   ok("Se calificó una tarjeta con FSRS");
 
+  // 5. Vista de cámara: mano fuera de cuadro, permiso negado y nada sale del navegador (Historia 1.3).
+  await checkCamera({ base: BASE, videos, ok });
+
   if (errors.length) throw new Error(`Errores en la página:\n${errors.join("\n")}`);
   console.log("Prueba de humo completa.");
 } finally {
   await close();
-}
-
-async function waitEnabled(locator) {
-  for (let i = 0; i < 50; i++) {
-    if (await locator.isEnabled()) return;
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  throw new Error("El botón nunca se habilitó (verificación previa)");
 }

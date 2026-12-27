@@ -18,20 +18,6 @@ export interface SkeletonFrame {
   face: { outline: Point[]; leftBrow: Point[]; rightBrow: Point[]; mouth: Point[] };
 }
 
-/** Conexiones de la pose de MediaPipe que se dibujan (solo torso y brazos). */
-export const POSE_EDGES: readonly (readonly [number, number])[] = [
-  [11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24],
-];
-
-/** Conexiones de la mano de MediaPipe (muñeca 0, pulgar 1-4, índice 5-8…). */
-export const HAND_EDGES: readonly (readonly [number, number])[] = [
-  [0, 1], [1, 2], [2, 3], [3, 4],
-  [0, 5], [5, 6], [6, 7], [7, 8],
-  [5, 9], [9, 10], [10, 11], [11, 12],
-  [9, 13], [13, 14], [14, 15], [15, 16],
-  [13, 17], [0, 17], [17, 18], [18, 19], [19, 20],
-];
-
 function hashSeed(text: string): number {
   let h = 2166136261;
   for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;

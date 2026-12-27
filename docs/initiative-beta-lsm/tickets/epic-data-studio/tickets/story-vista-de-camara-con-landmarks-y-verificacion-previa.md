@@ -59,3 +59,5 @@ Verify: Con una mano fuera de cuadro el indicador de esa mano se pone rojo y el 
 
 - La persona: el autor prueba con su cámara (`pnpm dev` y `pnpm smoke:dev`); la CI usa `--use-file-for-fake-video-capture`.
 - Decision: 2026-12-13 — E01-REQ-28 se reescribe por AD-02 (PC-01, aprobada por SD el 2026-12-09): en vivo no se llega a 20 fps en la laptop de la demo; los 20 fps se exigen a la toma extraída.
+- Hecho: 2026-12-27 — `packages/capture` y la pantalla de grabar. Además de lo pedido: «Grabar con manos libres» (quien graba solo no puede tener las dos manos en cuadro y pulsar el botón), baja a 640 × 480 si a 1280 × 720 la cámara da menos de 20 fps por 3 s, y el rostro se busca en un recorte de la cabeza (de cabeza a cadera a 720p el detector no lo encontraba). La luz pasa de requisito a consejo.
+- Pendiente: la prueba manual de E01-REQ-04 y E01-REQ-28 en la laptop de la demo.

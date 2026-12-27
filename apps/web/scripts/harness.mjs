@@ -4,8 +4,23 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
-/** @param {number} defaultPort puerto para `next start` (cada prueba usa uno distinto). */
-export async function startHarness(defaultPort) {
+/**
+ * Chromium con cámara simulada. `video`: archivo Y4M que hace de cámara (si falta, el patrón verde de Chromium).
+ */
+export const launchBrowser = ({ video } = {}) =>
+  chromium.launch({
+    args: [
+      "--use-fake-ui-for-media-stream",
+      "--use-fake-device-for-media-stream",
+      ...(video ? [`--use-file-for-fake-video-capture=${video}`] : []),
+    ],
+  });
+
+/**
+ * @param {number} defaultPort puerto para `next start` (cada prueba usa uno distinto).
+ * @param {{ video?: string }} [camera] ver launchBrowser
+ */
+export async function startHarness(defaultPort, camera) {
   const port = Number(process.env.PORT ?? defaultPort);
   // Con --dev usa el `pnpm dev` que ya tengas abierto (puerto 3000), sin compilar.
   const useRunning = process.argv.includes("--dev");
@@ -14,7 +29,7 @@ export async function startHarness(defaultPort) {
   const server = useRunning
     ? null
     : spawn(process.execPath, [nextBin, "start", "-p", String(port)], { stdio: "inherit", cwd: fileURLToPath(new URL("..", import.meta.url)) });
-  const browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
+  const browser = await launchBrowser(camera);
   let step = 0;
   return {
     base,

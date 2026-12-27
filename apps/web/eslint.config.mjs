@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Archivos de MediaPipe que copia scripts/assets.mjs.
+    "public/mediapipe/**",
   ]),
 ]);
 
