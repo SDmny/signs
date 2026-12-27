@@ -10,7 +10,7 @@
 // validarla su archivo llega a Storage. Una cuenta demo de Curador lee el catálogo pero no lo edita.
 import { randomUUID } from "node:crypto";
 import { startHarness } from "./harness.mjs";
-import { calibrate, checkDeviceTakes, finishedTakes, recordTake, turnOnCamera } from "./smoke-recording.mjs";
+import { calibrate, checkDeviceTakes, finishedTakes, markFluidInDatabase, recordTake, turnOnCamera } from "./smoke-recording.mjs";
 import { personVideos } from "./test-person.mjs";
 import { testMp4 } from "./test-video.mjs";
 
@@ -133,6 +133,7 @@ try {
   await page.getByRole("link", { name: "Grabar tomas" }).click();
   const storage = [];
   page.on("request", (r) => /\/storage\/v1\/object\/(?!sign)/.test(r.url()) && r.method() === "POST" && storage.push(r.url()));
+  await markFluidInDatabase(page);
   await turnOnCamera(page);
   await calibrate(page);
   await recordTake(page, 3500);
@@ -144,12 +145,11 @@ try {
   ok(`Toma grabada a ${Math.round(take.doc.quality.fps)} fps: borrador registrado en la base y archivo solo en el equipo`);
 
   // 12. Al validarla sube el archivo; después se lee desde la base, sin copia en el equipo.
+  await page.goto(`${BASE}/studio/tomas/${take.id}`);
   await page.getByRole("button", { name: "Validar como autor" }).click();
-  await page.locator('[data-job="lista"]').getByText("Validado por el autor").waitFor({ timeout: 30_000 });
+  await page.getByText("La validaste como autor.").waitFor({ timeout: 30_000 });
   if (storage.length !== 1 || !/\/samples\/.+\.lsm\.json\.gz$/.test(storage[0])) throw new Error(`Subidas inesperadas: ${storage.join(", ")}`);
   await checkDeviceTakes(page, 0);
-  await page.getByRole("link", { name: "Ver toma" }).click();
-  await page.waitForURL(/\/studio\/tomas\/[^/]+$/);
   await page.reload();
   await page.getByRole("img", { name: "Reproducción del esqueleto de la toma" }).waitFor({ timeout: 30_000 });
   ok("El autor validó la toma: su archivo está en Storage y se reproduce desde ahí");

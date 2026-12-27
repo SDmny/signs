@@ -51,6 +51,32 @@ export async function recordTake(page, ms = 2500) {
 
 export const finishedTakes = (page) => page.locator('[data-job="lista"]');
 
+/**
+ * Fps que se anotan en la ficha de la toma para poder enviarla. Las máquinas de la CI no tienen GPU y a veces
+ * graban a menos de 20 fps, el mínimo: aquí se prueba el recorrido, no la cámara. Que una toma lenta se
+ * rechace lo comprueban las pruebas de unidad (samples.test.ts) y pgTAP (04_grabar_tomas.test.sql).
+ */
+const FLUID_FPS = 25;
+
+/** Modo demostración: la ficha vive en localStorage. Se ve al volver a cargar la página. */
+export const markFluidInDemo = (page, sampleId) =>
+  page.evaluate(
+    ({ sampleId, fps }) => {
+      const key = "lsm-beta-demo-v1";
+      const state = JSON.parse(localStorage.getItem(key));
+      state.db.samples.find((s) => s.id === sampleId).quality.fps = fps;
+      localStorage.setItem(key, JSON.stringify(state));
+    },
+    { sampleId, fps: FLUID_FPS },
+  );
+
+/** Con Supabase: cambia los fps en la llamada que registra el borrador. Se ve al volver a cargar la página. */
+export const markFluidInDatabase = (page) =>
+  page.route("**/rest/v1/rpc/create_sample", (route) => {
+    const args = route.request().postDataJSON();
+    return route.continue({ postData: { ...args, p_quality: { ...args.p_quality, fps: FLUID_FPS } } });
+  });
+
 /** Lo que hay guardado en IndexedDB en este equipo. */
 async function deviceTakes(page) {
   const takes = await page.evaluate(

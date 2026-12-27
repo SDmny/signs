@@ -5,7 +5,7 @@
 // Uso: pnpm build && pnpm smoke   (o `pnpm smoke:dev` con `pnpm dev` abierto en otra terminal)
 import { checkCamera } from "./smoke-camera.mjs";
 import { startHarness } from "./harness.mjs";
-import { calibrate, checkDeviceTakes, checkNoConsent, finishedTakes, recordTake, turnOnCamera } from "./smoke-recording.mjs";
+import { calibrate, checkDeviceTakes, checkNoConsent, finishedTakes, markFluidInDemo, recordTake, turnOnCamera } from "./smoke-recording.mjs";
 import { personVideos } from "./test-person.mjs";
 
 const videos = await personVideos();
@@ -65,10 +65,9 @@ try {
   if (sent.length > 0) throw new Error(`Al grabar salieron datos del navegador: ${sent.join(", ")}`);
   ok("El video no salió del navegador ni quedó guardado en el equipo");
 
+  await markFluidInDemo(page, takes[0].id);
   await go("/studio/tomas");
-  // Sin GPU una de las dos puede quedar debajo de los 20 fps que pide el envío: se manda la más fluida.
-  const best = takes.toSorted((a, b) => b.doc.quality.fps - a.doc.quality.fps)[0];
-  await page.locator(`a[href="/studio/tomas/${best.id}"]`).first().click();
+  await page.locator(`a[href="/studio/tomas/${takes[0].id}"]`).first().click();
   await page.getByRole("img", { name: "Reproducción del esqueleto de la toma" }).waitFor();
   await page.getByRole("button", { name: "Enviar a revisión" }).click();
   await page.getByText("Enviada a revisión.").waitFor();
