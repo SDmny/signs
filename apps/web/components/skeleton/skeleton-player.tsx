@@ -7,9 +7,8 @@
  * del .lsm.json.gz (mismos índices de MediaPipe).
  */
 import { useEffect, useRef, useState } from "react";
-import { HAND_EDGES, POSE_EDGES, type Point, type SkeletonFrame } from "@/lib/skeleton/synthetic.ts";
-
-const COLORS = { manos: "#d97706", cuerpo: "#0284c7", rostro: "#c026d3" };
+import { HAND_EDGES, LAYER_COLORS as COLORS, POSE_EDGES } from "@signs/capture";
+import type { Point, SkeletonFrame } from "@/lib/skeleton/synthetic.ts";
 
 export interface Layers {
   manos: boolean;
@@ -126,6 +125,8 @@ export function SkeletonPlayer({ frames, fps = 30, label, range = [0, 1], autoPl
     <figure className="flex flex-col gap-2">
       <div className="relative overflow-hidden rounded-xl bg-slate-900">
         <canvas ref={canvasRef} width={480} height={360} role="img" aria-label={label} className="aspect-[4/3] w-full" />
+        {/* Hasta la Historia 1.4 todos los cuadros son inventados: que nadie los confunda con la seña ni con su toma. */}
+        <span className="absolute left-2 top-2 rounded-full bg-amber-100 px-2.5 py-0.5 text-sm font-semibold text-amber-950">Esqueleto de ejemplo</span>
         {caption && <figcaption className="absolute inset-x-0 bottom-0 bg-slate-950/75 px-3 py-2 text-center text-lg font-semibold text-white">{caption}</figcaption>}
       </div>
       {!compact && (

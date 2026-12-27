@@ -273,3 +273,6 @@ spikes/pc-01-holistic/public/mediapipe/
 spikes/pc-06-deletreo/public/mediapipe/
 spikes/pc-06-deletreo/data/
 *.pc06.json.gz
+
+# App web: WebAssembly y modelos de MediaPipe (los prepara `pnpm dev` o `pnpm build`)
+apps/web/public/mediapipe/

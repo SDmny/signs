@@ -30,6 +30,7 @@
     "@signs/codec": "workspace:*",
     "@signs/norm": "workspace:*",
     "@signs/schema": "workspace:*",
-    "@types/node": "20.19.43"
+    "@types/node": "20.19.43",
+    "@signs/capture": "workspace:*"
   }
 }

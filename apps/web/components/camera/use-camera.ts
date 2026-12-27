@@ -1,48 +1,82 @@
 "use client";
 
+import { cameraFailure, openCamera, type CameraFailure, type CameraSize } from "@signs/capture";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export type CameraStatus = "idle" | "starting" | "on" | "denied" | "unavailable";
+export type CameraStatus = "idle" | "starting" | "on" | CameraFailure;
+
+/** Tamaño real de la imagen: va en `capture.device`, lo necesita la normalización (PC-04). */
+export interface CameraDevice {
+  width: number;
+  height: number;
+}
 
 /**
- * Enciende la cámara a 640x480 (lo que usaron PC-01 y PC-04) y la apaga al
+ * Enciende la cámara (1280x720, o 640x480 si el equipo no puede) y la apaga al
  * salir de la pantalla. Nada de esto sale del navegador.
  */
-export function useCamera() {
+export function useCamera(size: CameraSize = "vga") {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  // Cada encendido o apagado invalida al anterior: si la cámara tarda en abrir y la
+  // persona ya salió de la pantalla, se cierra en cuanto llegue.
+  const attempt = useRef(0);
   const [status, setStatus] = useState<CameraStatus>("idle");
-  const [fps, setFps] = useState<number | null>(null);
+  const [device, setDevice] = useState<CameraDevice | null>(null);
 
-  const stop = useCallback(() => {
+  const release = useCallback(() => {
+    attempt.current++;
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
+  }, []);
+
+  const stop = useCallback(() => {
+    release();
     setStatus("idle");
-  }, []);
+  }, [release]);
 
-  const start = useCallback(async () => {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setStatus("unavailable");
-      return;
-    }
-    setStatus("starting");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, frameRate: { ideal: 30 } }, audio: false });
-      streamRef.current = stream;
-      setFps(stream.getVideoTracks()[0]?.getSettings().frameRate ?? null);
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play().catch(() => undefined);
+  const open = useCallback(
+    async (wanted: CameraSize, reopening = false) => {
+      release();
+      const mine = attempt.current;
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setStatus("unavailable");
+        return;
       }
-      setStatus("on");
-    } catch (err) {
-      setStatus(err instanceof DOMException && err.name === "NotAllowedError" ? "denied" : "unavailable");
-    }
-  }, []);
+      if (!reopening) setStatus("starting");
+      try {
+        const stream = await openCamera(navigator.mediaDevices, wanted);
+        const video = videoRef.current;
+        if (mine !== attempt.current || !video) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        stream.getVideoTracks()[0]?.addEventListener("ended", () => {
+          // Se desconectó la cámara o se quitó el permiso a medio uso.
+          if (mine !== attempt.current) return;
+          release();
+          setStatus("unavailable");
+        });
+        video.srcObject = stream;
+        await video.play().catch(() => undefined);
+        if (mine !== attempt.current) return;
+        setDevice({ width: video.videoWidth || 640, height: video.videoHeight || 480 });
+        setStatus("on");
+      } catch (err) {
+        if (mine === attempt.current) setStatus(cameraFailure(err));
+      }
+    },
+    [release],
+  );
 
-  useEffect(() => stop, [stop]);
+  const start = useCallback(() => open(size), [open, size]);
+  /** Vuelve a abrir la cámara a 640x480, cuando a 1280x720 no da cuadros suficientes. No pasa por «starting», para no recargar MediaPipe. */
+  const downgrade = useCallback(() => open("vga", true), [open]);
 
-  return { videoRef, streamRef, status, fps, start, stop };
+  useEffect(() => release, [release]);
+
+  return { videoRef, streamRef, status, device, start, stop, downgrade };
 }
 
 /**

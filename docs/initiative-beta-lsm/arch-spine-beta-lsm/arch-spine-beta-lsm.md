@@ -251,6 +251,8 @@ El mismo módulo `packages/capture` sirve para grabar en el Studio y para practi
 
 En el Simulador y el vocabulario los pasos 7 y 8 se sustituyen por la normalización y la inferencia locales, y los cuadros se descartan al terminar (NFR4).
 
+**Métricas de MediaPipe.** `@mediapipe/tasks-vision` 1.3.0 manda a Google métricas de rendimiento y uso (no imágenes ni puntos) y no permite apagarlas. La app las bloquea con la política `connect-src` de `apps/web/next.config.ts`, que solo permite la propia app y Supabase (Historia 1.3).
+
 **Detección en un Web Worker (PC-02, no se hizo).** Con AD-02 el Studio ya no extrae en vivo, así que el hilo principal no compite con la grabación; la detección se queda en el hilo principal y la codificación va en worker. Si el Simulador necesita liberar el hilo principal, se mide en la Historia 2.2.
 
 ## Pipeline de entrenamiento y exportación

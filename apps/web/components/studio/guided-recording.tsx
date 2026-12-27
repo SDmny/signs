@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { NoAccess } from "@/components/layout/studio-nav";
-import { useBrightness, useCamera } from "@/components/camera/use-camera";
+import { useBrightness, useCamera, type CameraStatus } from "@/components/camera/use-camera";
+import { useLiveDetection } from "@/components/camera/use-live-detection";
 import { SkeletonPlayer } from "@/components/skeleton/skeleton-player";
+import { PrecheckPanel } from "@/components/studio/precheck-panel";
 import { Badge, Button, Card, EmptyState, LinkButton, Notice, PageHeader } from "@/components/ui/primitives";
 import { useAppState, useMe, useSource } from "@/lib/data/provider";
 import { can } from "@/lib/domain/permissions.ts";
@@ -14,24 +16,29 @@ import { percent, seconds } from "@/lib/format.ts";
 import { framesForEntry } from "@/lib/skeleton/for-entry.ts";
 import { NON_MANUAL_LABEL } from "@/lib/domain/non-manual.ts";
 
-type Phase = "preparar" | "cuenta" | "grabando" | "extrayendo" | "resultado";
+/** "armado": espera a que todo esté en verde para empezar la cuenta, sin tocar el teclado. */
+type Phase = "preparar" | "armado" | "cuenta" | "grabando" | "extrayendo" | "resultado";
 
 const MIN_BRIGHTNESS = 60;
 
-interface Check {
-  label: string;
-  ok: boolean;
-  detail: string;
-}
+/** Si a 1280x720 la cámara no llega a los fps mínimos durante este tiempo, se baja a 640x480. */
+const SLOW_CAMERA_MS = 3000;
+
+const CAMERA_HELP: Partial<Record<CameraStatus, string>> = {
+  denied:
+    "El navegador no tiene permiso para usar la cámara. Haz clic en el icono que está junto a la dirección de la página, elige «Permitir» en Cámara y recarga la página.",
+  busy: "Otra aplicación está usando la cámara (por ejemplo, una videollamada). Ciérrala y vuelve a intentar.",
+  unavailable: "No encontramos una cámara en este equipo. Conecta una y vuelve a intentar.",
+};
 
 export function GuidedRecording({ id }: { id: string }) {
   const { db, catalog } = useAppState();
   const me = useMe();
   const source = useSource();
   const entry = db.entries.find((e) => e.id === id);
-  const { videoRef, streamRef, status, fps, start, stop } = useCamera();
+  const { videoRef, streamRef, status, device, start, stop, downgrade } = useCamera("hd");
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const brightness = useBrightness(videoRef, status === "on");
-  const [framing, setFraming] = useState(false);
   const [phase, setPhase] = useState<Phase>("preparar");
   const [count, setCount] = useState(3);
   const [elapsed, setElapsed] = useState(0);
@@ -41,9 +48,34 @@ export function GuidedRecording({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const startedAt = useRef(0);
+  // Al grabar se pausa la detección: los landmarks de la toma se extraen después del video (AD-02).
+  const paused = phase === "grabando" || phase === "extrayendo" || phase === "resultado";
+  const detection = useLiveDetection({ videoRef, canvasRef, enabled: status === "on", paused });
+  const { precheck } = detection;
+  const cameraFps = useRef<number | null>(null); // último valor medido antes de la pausa
   const maxMs = entry?.kind === "phrase" ? 8000 : 5000;
 
   const consent = db.consents.find((c) => c.profileId === me.id && c.revokedAt === null);
+
+  const ready = !!consent && status === "on" && precheck?.ready === true;
+
+  useEffect(() => {
+    if (precheck?.cameraFps != null) cameraFps.current = precheck.cameraFps;
+  }, [precheck]);
+
+  const slowHd = device?.width === 1280 && precheck?.checks.camera === false;
+  useEffect(() => {
+    if (!slowHd || phase !== "preparar") return;
+    const t = window.setTimeout(() => void downgrade(), SLOW_CAMERA_MS);
+    return () => window.clearTimeout(t);
+  }, [slowHd, phase, downgrade]);
+
+  // Manos libres: quien graba solo no puede tener las dos manos en cuadro y pulsar el botón a la vez.
+  useEffect(() => {
+    if (phase !== "armado" || !ready) return;
+    const t = window.setTimeout(startCountdown, 500);
+    return () => window.clearTimeout(t);
+  }, [phase, ready]);
 
   // Cuenta regresiva 3, 2, 1 antes de grabar (da tiempo de volver a la pose neutra).
   useEffect(() => {
@@ -65,7 +97,6 @@ export function GuidedRecording({ id }: { id: string }) {
       if (ms >= maxMs) finishRecording();
     }, 100);
     return () => window.clearInterval(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- finishRecording solo depende de refs
   }, [phase, maxMs]);
 
   // Extracción posterior (AD-02): en la app real Holistic recorre el video cuadro por cuadro.
@@ -88,21 +119,17 @@ export function GuidedRecording({ id }: { id: string }) {
   if (!entry) return <EmptyState title="No encontramos esa entrada" />;
   if (!can(me.role, "sample.record")) return <NoAccess what="grabar tomas" />;
 
-  const checks: Check[] = [
-    { label: "Consentimiento vigente", ok: !!consent, detail: consent ? `Versión ${consent.textVersion}` : "Fírmalo antes de grabar" },
-    { label: "Cámara encendida", ok: status === "on", detail: status === "on" ? `${fps ? Math.round(fps) : "?"} fps a 640×480` : "Enciéndela abajo" },
-    {
-      label: "Luz suficiente",
-      ok: brightness !== null && brightness >= MIN_BRIGHTNESS,
-      detail: brightness === null ? "Midiendo…" : brightness < MIN_BRIGHTNESS ? "Hay poca luz; ilumina tu rostro de frente" : "Bien",
-    },
-    {
-      label: "Rostro y manos dentro del cuadro",
-      ok: framing,
-      detail: "Confírmalo tú; con MediaPipe se detectará solo (Historia 1.3)",
-    },
-  ];
-  const ready = checks.every((c) => c.ok);
+  const cameraHelp = CAMERA_HELP[status];
+
+  function startCountdown() {
+    setCount(3);
+    setPhase("cuenta");
+  }
+
+  function turnOff() {
+    stop();
+    setPhase("preparar");
+  }
 
   function beginRecording() {
     const stream = streamRef.current;
@@ -125,7 +152,7 @@ export function GuidedRecording({ id }: { id: string }) {
       recorder.stop();
     }
     recorderRef.current = null;
-    const camFps = fps ?? 30;
+    const camFps = cameraFps.current ?? 30;
     setQuality({
       fps: camFps,
       leftHand: 0.86 + Math.random() * 0.12,
@@ -147,11 +174,7 @@ export function GuidedRecording({ id }: { id: string }) {
     }
     setSaved((s) => [...s, result.value.id]);
     setError(null);
-    setPhase("preparar");
-    if (again) {
-      setCount(3);
-      setPhase("cuenta");
-    }
+    setPhase(again ? "armado" : "preparar");
   }
 
   const dominantCoverage = quality ? (me.dominantHand === "derecha" ? quality.rightHand : quality.leftHand) : 0;
@@ -169,15 +192,27 @@ export function GuidedRecording({ id }: { id: string }) {
       <div className="grid gap-6 xl:grid-cols-[3fr_2fr]">
         <Card>
           <div className="relative overflow-hidden rounded-xl bg-slate-900">
-            <video ref={videoRef} muted playsInline className="aspect-[4/3] w-full -scale-x-100 object-cover" aria-label="Vista de tu cámara (espejo)" />
+            <video
+              ref={videoRef}
+              muted
+              playsInline
+              className="w-full -scale-x-100"
+              style={{ aspectRatio: device ? `${device.width} / ${device.height}` : "4 / 3" }}
+              aria-label="Vista de tu cámara (espejo)"
+            />
+            <canvas ref={canvasRef} aria-hidden className="pointer-events-none absolute inset-0 size-full -scale-x-100" />
             {status !== "on" && (
               <div className="absolute inset-0 grid place-items-center p-6 text-center text-white">
                 <div>
-                  {status === "denied" && <p className="mb-3">El navegador no dio permiso de cámara. Actívalo en el candado de la barra de direcciones.</p>}
-                  {status === "unavailable" && <p className="mb-3">No encontramos una cámara en este equipo.</p>}
+                  {cameraHelp && <p role="alert" className="mx-auto mb-3 max-w-md">{cameraHelp}</p>}
                   <Button onClick={start} disabled={status === "starting"}>{status === "starting" ? "Encendiendo…" : "Encender cámara"}</Button>
                   <p className="mt-2 text-sm text-slate-300">La imagen no sale de tu equipo hasta que guardas una toma, y solo como puntos.</p>
                 </div>
+              </div>
+            )}
+            {phase === "armado" && status === "on" && (
+              <div className="absolute inset-x-0 top-0 bg-slate-950/70 px-4 py-2 text-center font-semibold text-white" role="status">
+                Colócate con el rostro y las dos manos a la vista. La cuenta empieza sola cuando todo esté en verde.
               </div>
             )}
             {phase === "cuenta" && (
@@ -205,9 +240,9 @@ export function GuidedRecording({ id }: { id: string }) {
 
           {phase === "resultado" && quality ? (
             <div className="mt-4">
-              <Notice kind="success">Listo. El video se borró; quedan solo los puntos ({quality.sizeKb} KB).</Notice>
+              <Notice kind="success">Listo. El video se borró. Todavía no se extraen tus puntos: el esqueleto y la detección de abajo son de ejemplo (Historia 1.4).</Notice>
               <div className="mt-4 grid gap-4 md:grid-cols-2">
-                <SkeletonPlayer frames={framesForEntry(entry, `take${saved.length}`)} label="Puntos extraídos de tu toma" compact />
+                <SkeletonPlayer frames={framesForEntry(entry, `take${saved.length}`)} label="Esqueleto de ejemplo, no son los puntos de tu toma" compact />
                 <dl className="grid grid-cols-[1fr_auto] content-start gap-x-4 gap-y-2">
                   <dt>Duración</dt>
                   <dd className="tabular-nums">{seconds(quality.durationMs)}</dd>
@@ -217,7 +252,7 @@ export function GuidedRecording({ id }: { id: string }) {
                   <dd className="tabular-nums">{percent(dominantCoverage)}</dd>
                   <dt>Rostro detectado</dt>
                   <dd className="tabular-nums">{percent(quality.face)}</dd>
-                  <dd className="col-span-2 text-sm text-slate-600">Detección de ejemplo hasta conectar MediaPipe; duración y fps son reales.</dd>
+                  <dd className="col-span-2 text-sm text-slate-600">La detección es de ejemplo; la duración y los fps son reales.</dd>
                 </dl>
               </div>
               {quality.fps < MIN_QUALITY.fps && <Notice kind="warn" className="mt-3">La cámara dio menos de {MIN_QUALITY.fps} fps; esta toma no podrá enviarse.</Notice>}
@@ -230,26 +265,36 @@ export function GuidedRecording({ id }: { id: string }) {
             </div>
           ) : (
             <div className="mt-4 flex flex-wrap items-center gap-3">
-              {phase === "grabando" ? (
-                <Button variant="danger" onClick={finishRecording}>Detener</Button>
-              ) : (
-                <Button
-                  disabled={!ready || phase !== "preparar"}
-                  onClick={() => {
-                    setCount(3);
-                    setPhase("cuenta");
-                  }}
-                >
-                  Grabar toma
-                </Button>
+              {phase === "grabando" && <Button variant="danger" onClick={finishRecording}>Detener</Button>}
+              {phase === "armado" && <Button variant="secondary" onClick={() => setPhase("preparar")}>Cancelar</Button>}
+              {(phase === "preparar" || phase === "cuenta") && !cameraHelp && (
+                <>
+                  <Button disabled={!ready || phase !== "preparar"} onClick={startCountdown}>Grabar toma</Button>
+                  <Button variant="secondary" disabled={!consent || status !== "on" || phase !== "preparar"} onClick={() => setPhase("armado")}>
+                    Grabar con manos libres
+                  </Button>
+                </>
               )}
-              {!ready && phase === "preparar" && <span className="text-slate-700">Todo debe estar en verde para grabar.</span>}
-              {status === "on" && phase === "preparar" && <Button variant="ghost" onClick={stop}>Apagar cámara</Button>}
+              {status === "on" && phase === "preparar" && <Button variant="ghost" onClick={turnOff}>Apagar cámara</Button>}
+              {!ready && phase === "preparar" && !cameraHelp && (
+                <p className="basis-full text-slate-700">
+                  «Grabar toma» se activa con todo en verde. Con «manos libres», la cuenta empieza sola cuando te colocas.
+                </p>
+              )}
             </div>
           )}
         </Card>
 
         <div className="flex flex-col gap-6">
+          <PrecheckPanel
+            camera={status}
+            device={device}
+            detection={detection.status}
+            precheck={precheck}
+            paused={paused}
+            lowLight={brightness !== null && brightness < MIN_BRIGHTNESS}
+            hasConsent={!!consent}
+          />
           <Card>
             <h2 className="text-lg font-bold">Video maestro</h2>
             <p className="font-mono text-slate-700">{entry.gloss}</p>
@@ -261,28 +306,6 @@ export function GuidedRecording({ id }: { id: string }) {
             <div className="mt-3">
               <SkeletonPlayer frames={framesForEntry(entry)} label={`Video maestro de ${entry.spanish}`} caption={entry.spanish} />
             </div>
-          </Card>
-          <Card>
-            <h2 className="text-lg font-bold">Verificación previa</h2>
-            <ul className="mt-3 flex flex-col gap-2">
-              {checks.map((c) => (
-                <li key={c.label} className="flex items-start gap-3">
-                  <span aria-hidden className={`mt-1 size-3.5 shrink-0 rounded-full ${c.ok ? "bg-emerald-500" : "bg-rose-500"}`} />
-                  <span>
-                    <span className="font-semibold">{c.label}</span>
-                    <span className="sr-only">{c.ok ? ": correcto" : ": falta"}</span>
-                    <span className="block text-sm text-slate-600">{c.detail}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <label className="mt-3 flex items-center gap-2">
-              <input type="checkbox" className="size-4" checked={framing} onChange={(e) => setFraming(e.target.checked)} />
-              Confirmo que mi rostro y mis manos se ven completos
-            </label>
-            {!consent && (
-              <LinkButton href="/studio/consentimiento" variant="secondary" className="mt-3">Firmar consentimiento</LinkButton>
-            )}
           </Card>
           <Card>
             <h2 className="text-lg font-bold">Consejos de la sesión</h2>

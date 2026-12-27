@@ -117,7 +117,8 @@ test("mazos y opciones de reconocimiento", () => {
   assert.deepEqual(shuffle([1, 2, 3], rng(3)).sort(), [1, 2, 3]);
 });
 
-import { HAND_EDGES, syntheticSign } from "../skeleton/synthetic.ts";
+import { HAND_EDGES } from "@signs/capture";
+import { syntheticSign } from "../skeleton/synthetic.ts";
 
 test("esqueleto sintético reproducible con índices de MediaPipe", () => {
   const a = syntheticSign("phr_urg_006", { brows: 1, frames: 30 });

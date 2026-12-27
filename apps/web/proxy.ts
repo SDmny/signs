@@ -42,6 +42,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Todo menos archivos estáticos, imágenes y el manifiesto de la PWA.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|task|wasm|onnx)$).*)"],
+  // Todo menos archivos estáticos, imágenes, MediaPipe y el manifiesto de la PWA.
+  matcher: ["/((?!_next/static|_next/image|mediapipe/|favicon.ico|manifest.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|task|wasm|onnx)$).*)"],
 };
