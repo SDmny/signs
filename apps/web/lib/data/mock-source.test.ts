@@ -157,6 +157,17 @@ test("persistencia en el almacenamiento y reinicio", () => {
   assert.equal(createMockSource(storage, fixedNow).getState().session.userId, "u_autor");
 });
 
+test("un guion guardado por una versión anterior se reemplaza sin perder lo demás", () => {
+  const storage = memoryStorage();
+  createMockSource(storage, fixedNow).signInAs("u_curador");
+  const old = JSON.parse(storage.data.get(STORAGE_KEY)!);
+  old.db.dialogs = [{ ...old.db.dialogs[0], turns: [] }];
+  storage.setItem(STORAGE_KEY, JSON.stringify(old));
+  const state = createMockSource(storage, fixedNow).getState();
+  assert.deepEqual(state.db.dialogs, createSeed().dialogs);
+  assert.equal(state.session.userId, "u_curador");
+});
+
 test("tablero de cobertura sin tomas demo", () => {
   const db = createSeed();
   const rows = coverage(db, "pkg_urgencias");

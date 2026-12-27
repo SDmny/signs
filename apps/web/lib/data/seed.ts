@@ -323,7 +323,7 @@ const urgDialog: Dialog = {
   id: "dlg_urgencias_1",
   packageId: PKG_URG,
   title: "Primer contacto en urgencias",
-  description: "Una persona sorda llega a urgencias. Pregunta su nombre, su edad, dónde le duele y cuánto.",
+  description: "Una persona sorda llega a urgencias. La conversación pasa por su nombre, su edad, dónde le duele y cuánto.",
   profiles: ["paramedico", "recepcion", "trabajo_social"],
   turns: [
     {
@@ -332,6 +332,7 @@ const urgDialog: Dialog = {
       subtitle: "¿Cuál es tu nombre?",
       answer: "deletreo",
       hint: "Deletrea despacio, una letra a la vez, sin bajar la mano entre letras.",
+      reply: { subtitle: "Ana", signIds: ["sgn_let_a", "sgn_let_n", "sgn_let_a"] },
       next: "t2",
     },
     {
@@ -340,6 +341,7 @@ const urgDialog: Dialog = {
       subtitle: "¿Cuántos años tienes?",
       answer: "numero",
       hint: "Desde el 20 puedes usar decena y unidad (TREINTA CUATRO) o dígitos (TRES CUATRO).",
+      reply: { subtitle: "34 años", signIds: ["sgn_num_30", "sgn_num_4"] },
       next: "t3",
     },
     {
@@ -348,6 +350,7 @@ const urgDialog: Dialog = {
       subtitle: "¿Dónde te duele?",
       answer: "parte_cuerpo",
       hint: "Seña la parte del cuerpo o señálala en ti.",
+      reply: { subtitle: "El estómago", signIds: ["sgn_cue_estomago"] },
       next: "t4",
     },
     {
@@ -356,6 +359,7 @@ const urgDialog: Dialog = {
       subtitle: "Del 1 al 10, ¿cuánto te duele?",
       answer: "numero",
       hint: "Responde con un solo número del 1 al 10.",
+      reply: { subtitle: "7", signIds: ["sgn_num_7"] },
       next: null,
     },
   ],

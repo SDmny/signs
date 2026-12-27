@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { composeNumber, numberGloss } from "./numbers.ts";
 import { layerFeedback, levelFor, passed, simulatedScores } from "./feedback.ts";
-import { advance, canRetry, currentTurn, instructorDone, retry, startDialog, submitAttempt, summarize } from "./dialog.ts";
+import { advance, canRetry, counterpartDone, currentTurn, retry, startDialog, submitAttempt, summarize } from "./dialog.ts";
+import { bestResult, otherRole } from "./student.ts";
 import { createSeed, rng } from "../data/seed.ts";
 import { buildDeck, deckEntries, recognitionOptions, shuffle } from "../vocab/deck.ts";
 
@@ -42,13 +43,13 @@ test("retroalimentación por capa según la frase", () => {
   assert.equal(passed(layerFeedback(qu, simulatedScores("no_reconocida", fixed))), false);
 });
 
-test("motor de diálogo: turnos, reintentos y resumen", () => {
+test("motor de diálogo como paciente: turnos, reintentos y resumen", () => {
   const dialog = createSeed().dialogs[0];
-  let s = startDialog(dialog);
+  let s = startDialog(dialog, "paciente");
   assert.equal(currentTurn(dialog, s)?.promptEntryId, "phr_urg_001");
   assert.equal(submitAttempt(s, { recognized: "x", passed: true, weakLayers: [] }), s);
-  s = instructorDone(s);
-  assert.equal(instructorDone(s), s);
+  s = counterpartDone(dialog, s);
+  assert.equal(counterpartDone(dialog, s), s);
   s = submitAttempt(s, { recognized: "AN", passed: false, weakLayers: ["manos"] });
   assert.ok(canRetry(s));
   s = retry(s);
@@ -57,15 +58,46 @@ test("motor de diálogo: turnos, reintentos y resumen", () => {
   assert.equal(retry(s), s);
   for (let i = 0; i < 3; i++) {
     s = advance(dialog, s);
-    s = instructorDone(s);
+    s = counterpartDone(dialog, s);
     s = submitAttempt(s, { recognized: "1", passed: i !== 1, weakLayers: i === 1 ? ["rostro"] : [] });
   }
-  assert.equal(advance(dialog, instructorDone(startDialog(dialog))).phase, "respuesta");
+  assert.equal(advance(dialog, counterpartDone(dialog, startDialog(dialog, "paciente"))).phase, "intento");
   s = advance(dialog, s);
   assert.equal(s.phase, "fin");
   const sum = summarize(dialog, s);
   assert.deepEqual([sum.total, sum.passed, sum.firstTry, sum.toPractice.length], [4, 3, 2, 1]);
-  assert.equal(startDialog({ ...dialog, turns: [] }).phase, "fin");
+  assert.equal(startDialog({ ...dialog, turns: [] }, "paciente").phase, "fin");
+});
+
+test("motor de diálogo como personal: pregunta el estudiante y luego contesta el paciente", () => {
+  const db = createSeed();
+  const dialog = db.dialogs[0];
+  let s = startDialog(dialog, "personal");
+  assert.equal(s.phase, "intento", "el personal habla primero");
+  assert.equal(counterpartDone(dialog, s), s);
+  for (const turn of dialog.turns) {
+    assert.equal(s.turnId, turn.id);
+    s = submitAttempt(s, { recognized: turn.subtitle, passed: true, weakLayers: [] });
+    s = advance(dialog, s);
+    assert.equal(s.phase, "contraparte", "el paciente contesta antes de seguir");
+    s = counterpartDone(dialog, s);
+  }
+  assert.equal(s.phase, "fin");
+  assert.equal(summarize(dialog, s).passed, 4);
+  for (const id of dialog.turns.flatMap((t) => t.reply.signIds)) assert.ok(db.entries.some((e) => e.id === id), `${id} existe en el catálogo`);
+});
+
+test("progreso separado por papel", () => {
+  const history = [
+    { dialogId: "d", at: "2026-12-13", passed: 2, total: 4 },
+    { dialogId: "d", role: "personal" as const, at: "2026-12-27", passed: 0, total: 4 },
+    { dialogId: "d", role: "paciente" as const, at: "2026-12-27", passed: 3, total: 4 },
+  ];
+  assert.equal(bestResult(history, "d", "paciente"), 0.75, "los registros viejos cuentan como paciente");
+  assert.equal(bestResult(history, "d", "personal"), 0);
+  assert.equal(bestResult(history, "otro", "personal"), null);
+  assert.equal(otherRole("personal"), "paciente");
+  assert.equal(otherRole("paciente"), "personal");
 });
 
 test("mazos y opciones de reconocimiento", () => {
@@ -102,6 +134,11 @@ test("esqueleto sintético reproducible con índices de MediaPipe", () => {
 
 import { describeAnswer, numberTokens } from "./answers.ts";
 
+test("la respuesta del paciente encadena sus señas", () => {
+  const [a, b] = createSeed().entries.filter((e) => e.kind === "sign");
+  assert.equal(framesForSigns([a, b]).length, framesForEntry(a).length + framesForEntry(b).length);
+});
+
 test("respuestas reconocidas", () => {
   assert.deepEqual(describeAnswer("deletreo", "a-na"), { signs: "A · N · A", meaning: "ANA" });
   assert.deepEqual(describeAnswer("deletreo", "12"), { signs: "", meaning: "—" });
@@ -113,7 +150,7 @@ test("respuestas reconocidas", () => {
   assert.deepEqual(numberTokens(15), [15]);
 });
 
-import { framesForEntry } from "../skeleton/for-entry.ts";
+import { framesForEntry, framesForSigns } from "../skeleton/for-entry.ts";
 import { formatDate, percent, seconds } from "../format.ts";
 
 test("cuadros por entrada con caché y formato en español", () => {

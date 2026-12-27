@@ -57,15 +57,15 @@ refine = true
 id = 4
 type = "story"
 title = "Diálogo de urgencias"
-description = "El estudiante practica un escenario de 4 turnos con el instructor en video, definido en un guion JSON, deletrea su nombre, da su edad, señala dónde le duele y califica el dolor del 1 al 10, y termina con un resumen."
-verify = "Otra persona distinta del autor recorre el diálogo completo y ve el resumen final."
+description = "El estudiante elige su papel antes de empezar y puede cambiarlo durante el diálogo o al terminar. Como personal hace en LSM las 4 preguntas del escenario, recibe retroalimentación por capa (cejas incluidas) y el paciente le contesta en video. Como paciente ve las preguntas en video y contesta: deletrea su nombre, da su edad, señala dónde le duele y califica el dolor del 1 al 10. Los dos papeles salen del mismo guion JSON y terminan con un resumen; el progreso se guarda por papel."
+verify = "Otra persona distinta del autor recorre el diálogo completo en cada papel, cambia de papel a medio diálogo y ve el resumen final de cada uno."
 okrs = ["OKR-7"]
 invariants = ["INV-10"]
 after = [3, 7]
 hitl = true
 risk = "medium"
 refine = true
-unknown = "¿Quién graba los videos del instructor? El guion propuesto está en frases-beta.md."
+unknown = "¿Quién graba los videos de las preguntas del personal y de las respuestas del paciente? El guion propuesto está en frases-beta.md."
 
 [[entry]]
 id = 5

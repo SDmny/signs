@@ -81,7 +81,11 @@ function load(storage: KeyValueStorage | undefined): State {
   if (!storage) return fresh();
   try {
     const raw = storage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw) as State;
+    if (raw) {
+      const saved = JSON.parse(raw) as State;
+      // Los guiones no se editan en la app: siempre los de esta versión, sin tirar las tomas guardadas.
+      return { ...saved, db: { ...saved.db, dialogs: createSeed().dialogs } };
+    }
   } catch {
     storage.removeItem(STORAGE_KEY);
   }
