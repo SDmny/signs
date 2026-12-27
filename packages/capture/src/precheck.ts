@@ -14,6 +14,8 @@ export const MIN_DETECTION_FPS = 6;
 export const MIN_RATIO = 0.7;
 const MIN_VISIBILITY = 0.5;
 const MIN_DETECTIONS = 2;
+/** En un equipo muy lento, o mientras se extrae otra toma, las últimas detecciones valen este tiempo aunque ya no quepan en la ventana. */
+const SLOW_WINDOW_MS = 3 * WINDOW_MS;
 /** Con menos tiempo observado, los fps de la cámara todavía no significan nada. */
 const MIN_SPAN_MS = 400;
 /** Sin cuadros nuevos durante este tiempo, la cámara está congelada. Menos puede ser solo un cuadro lento de MediaPipe. */
@@ -102,7 +104,9 @@ export class PrecheckWindow {
     // Se conserva el último cuadro anterior a la ventana: con detección lenta puede ser el único punto de comparación.
     const firstRecent = this.camera.findIndex(recent);
     this.camera = this.camera.slice(firstRecent === -1 ? -2 : Math.max(0, firstRecent - 1));
-    this.detections = this.detections.filter(recent);
+    const inWindow = this.detections.filter(recent);
+    const lastOnes = this.detections.slice(-MIN_DETECTIONS).filter((d) => d.at >= now - SLOW_WINDOW_MS);
+    this.detections = inWindow.length >= MIN_DETECTIONS ? inWindow : lastOnes;
 
     const seenFrames = this.detections;
     const enough = seenFrames.length >= MIN_DETECTIONS;
@@ -119,7 +123,7 @@ export class PrecheckWindow {
       checks,
       framingIssue: checks.framing === false ? mostCommon(seenFrames.flatMap((d) => d.framing ?? [])) : null,
       cameraFps,
-      detectionFps: this.startedAt !== null && now - this.startedAt >= WINDOW_MS ? (seenFrames.length * 1000) / WINDOW_MS : null,
+      detectionFps: this.startedAt !== null && now - this.startedAt >= WINDOW_MS ? (inWindow.length * 1000) / WINDOW_MS : null,
       ready: CHECK_IDS.every((id) => checks[id] === true),
     };
   }

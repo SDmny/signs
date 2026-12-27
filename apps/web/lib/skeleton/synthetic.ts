@@ -11,11 +11,12 @@ import { rng } from "../data/seed.ts";
 export type Point = readonly [number, number];
 
 export interface SkeletonFrame {
-  pose: Point[];
+  /** `null` en las capas que MediaPipe no detectó en ese cuadro. */
+  pose: Point[] | null;
   leftHand: Point[] | null;
   rightHand: Point[] | null;
   /** Contorno del rostro, cejas y boca (subconjunto, no los 478 puntos). */
-  face: { outline: Point[]; leftBrow: Point[]; rightBrow: Point[]; mouth: Point[] };
+  face: { outline: Point[]; leftBrow: Point[]; rightBrow: Point[]; mouth: Point[] } | null;
 }
 
 function hashSeed(text: string): number {

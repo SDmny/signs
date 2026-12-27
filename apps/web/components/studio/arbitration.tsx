@@ -2,11 +2,10 @@
 
 import { useState } from "react";
 import { NoAccess } from "@/components/layout/studio-nav";
-import { SkeletonPlayer } from "@/components/skeleton/skeleton-player";
+import { TakePlayer } from "@/components/skeleton/take-player";
 import { Button, Card, EmptyState, Notice, PageHeader } from "@/components/ui/primitives";
 import { useAppState, useMe, useSource } from "@/lib/data/provider";
 import { can } from "@/lib/domain/permissions.ts";
-import { framesForEntry } from "@/lib/skeleton/for-entry.ts";
 import { reviewsOf } from "@/lib/studio/selectors.ts";
 import { ReviewList } from "./review-list";
 
@@ -34,7 +33,7 @@ export function Arbitration() {
                 <h2 className="text-xl font-bold">{entry.spanish}</h2>
                 <p className="font-mono text-slate-600">{entry.gloss}</p>
                 <div className="mt-4 grid gap-6 lg:grid-cols-[2fr_3fr]">
-                  <SkeletonPlayer frames={framesForEntry(entry, s.id)} label={`Toma en arbitraje de ${entry.spanish}`} />
+                  <TakePlayer sample={s} entry={entry} label={`Toma en arbitraje de ${entry.spanish}`} />
                   <div>
                     <ReviewList reviews={reviewsOf(db, s.id)} />
                     <p className="mt-3 text-slate-700">Si la validas entra a paquetes reales; si la rechazas se borra de Storage.</p>

@@ -6,10 +6,9 @@
 import { FaceLandmarker, FilesetResolver, HandLandmarker, PoseLandmarker } from "@mediapipe/tasks-vision";
 import type { ExtractorName } from "@signs/schema";
 import { EveryN, MonotonicClock, combine, type FaceDetection } from "./combine.ts";
+import { withGpu, type Delegate } from "./delegate.ts";
 import { faceCrop, fromCrop, type Square } from "./face-crop.ts";
 import type { LiveFrame, Point } from "./types.ts";
-
-export type Delegate = "GPU" | "CPU";
 
 export const LIVE_EXTRACTOR: ExtractorName = "mediapipe-separados-tasks-vision";
 const FACE_EVERY = 3;
@@ -19,6 +18,8 @@ export interface LiveEngine {
   /** El que de verdad corre. */
   readonly delegate: Delegate;
   detect(video: HTMLVideoElement, timestampMs: number): LiveFrame;
+  /** Solo la pose: mientras se graba basta para saber si las manos ya bajaron, y cuesta mucho menos. */
+  detectPose(video: HTMLVideoElement, timestampMs: number): Point[] | null;
   close(): void;
 }
 
@@ -82,6 +83,7 @@ async function build(assetsUrl: string, delegate: Delegate): Promise<LiveEngine>
         f,
       );
     },
+    detectPose: (video, timestampMs) => pose.detectForVideo(video, clock.next(timestampMs)).landmarks[0] ?? null,
     close() {
       for (const task of [pose, hands, face]) {
         try {
@@ -95,11 +97,4 @@ async function build(assetsUrl: string, delegate: Delegate): Promise<LiveEngine>
 }
 
 /** Crea el motor con GPU; si falla, cae a CPU. `assetsUrl` es la carpeta que llena `prepareAssets`. */
-export async function createLiveEngine(assetsUrl = "/mediapipe"): Promise<LiveEngine> {
-  try {
-    return await build(assetsUrl, "GPU");
-  } catch (err) {
-    console.warn("MediaPipe no pudo usar la GPU; se usa la CPU", err);
-    return build(assetsUrl, "CPU");
-  }
-}
+export const createLiveEngine = (assetsUrl = "/mediapipe"): Promise<LiveEngine> => withGpu((delegate) => build(assetsUrl, delegate));

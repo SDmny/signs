@@ -2,37 +2,31 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CatalogGateway } from "../data/connected-source.ts";
 import { catalogErrorMessage, saveEntryArgs, toCatalog, type CountRow, type EntryRow, type EntrySignRow, type PackageRow, type VariantRow } from "../data/catalog-rows.ts";
+import { readAll } from "./read-all.ts";
 
 const BUCKET = "reference";
 /** Diez minutos (arquitectura, "Seguridad y privacidad"). */
 const URL_SECONDS = 600;
-/** La API entrega como máximo 1000 filas por consulta. */
-const PAGE = 1000;
 
 type Failure = { ok: false; error: string };
 const failure = (error: { code?: string; message?: string }): Failure => ({ ok: false, error: catalogErrorMessage(error) });
 
 export function createCatalogGateway(supabase: SupabaseClient): CatalogGateway {
-  async function readAll<T>(table: string, columns: string, order: string[]): Promise<T[]> {
-    const rows: T[] = [];
-    for (;;) {
+  const readTable = <T>(table: string, columns: string, order: string[]) =>
+    readAll<T>((from, to) => {
       let query = supabase.from(table).select(columns);
       for (const column of order) query = query.order(column);
-      const { data, error } = await query.range(rows.length, rows.length + PAGE - 1);
-      if (error) throw error;
-      rows.push(...(data as T[]));
-      if (data.length < PAGE) return rows;
-    }
-  }
+      return query.range(from, to);
+    });
 
   return {
     async load() {
       try {
         const [packages, entries, entrySigns, variants, counts] = await Promise.all([
-          readAll<PackageRow>("packages", "id, slug, name, category, description, student_profiles", ["id"]),
-          readAll<EntryRow>("entries", "id, kind, package_id, gloss, spanish, category, notes, non_manual, answer_type, target_takes", ["created_at", "id"]),
-          readAll<EntrySignRow>("entry_signs", "phrase_id, position, sign_id", ["phrase_id", "position"]),
-          readAll<VariantRow>("variants", "id, entry_id, region, master_video_path", ["created_at", "id"]),
+          readTable<PackageRow>("packages", "id, slug, name, category, description, student_profiles", ["id"]),
+          readTable<EntryRow>("entries", "id, kind, package_id, gloss, spanish, category, notes, non_manual, answer_type, target_takes", ["created_at", "id"]),
+          readTable<EntrySignRow>("entry_signs", "phrase_id, position, sign_id", ["phrase_id", "position"]),
+          readTable<VariantRow>("variants", "id, entry_id, region, master_video_path", ["created_at", "id"]),
           supabase.rpc("catalog_sample_counts"),
         ]);
         if (counts.error) throw counts.error;

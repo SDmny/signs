@@ -63,7 +63,7 @@ function Detail({ id }: { id: string }) {
           !editing && (
             <>
               {canEdit && <Button variant="secondary" onClick={() => { setSaved(false); setEditing(true); }}>Editar ficha</Button>}
-              {can(me.role, "sample.record") && <LinkButton href={`/studio/grabar/${id}`}>{realCounts ? "Probar la grabación" : "Grabar tomas"}</LinkButton>}
+              {can(me.role, "sample.record") && <LinkButton href={`/studio/grabar/${id}`}>Grabar tomas</LinkButton>}
             </>
           )
         }

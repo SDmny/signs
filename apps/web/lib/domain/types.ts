@@ -116,7 +116,13 @@ export interface QualityMetrics {
   face: number;
   durationMs: number;
   sizeKb: number;
+  /** Empezó o terminó con las manos arriba: la seña puede estar cortada. Solo en tomas grabadas. */
+  startsHandsUp?: boolean;
+  endsHandsUp?: boolean;
 }
+
+/** Dónde está el archivo de una toma grabada; «falta» es un borrador que se quedó en otro equipo (AD-11). */
+export type TakeLocation = "equipo" | "nube" | "falta";
 
 export interface Sample {
   id: string;
@@ -132,6 +138,10 @@ export interface Sample {
   sha256: string;
   /** Recorte en ms dentro de la toma; null si no se ha recortado. */
   trim: { startMs: number; endMs: number } | null;
+  /** Solo en tomas grabadas de verdad (Historia 1.4); las de ejemplo no tienen archivo. */
+  file?: TakeLocation;
+  /** Falta registrarla en la base: no hubo conexión al terminar de extraerla. */
+  unregistered?: boolean;
 }
 
 export type RubricDimension = "configuracion" | "movimiento" | "ubicacion" | "no_manual" | "naturalidad";

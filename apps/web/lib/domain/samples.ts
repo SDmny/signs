@@ -6,7 +6,7 @@
  * Son funciones puras: reciben datos y devuelven el resultado o un error en
  * español, sin tocar el almacenamiento. Así se prueban sin navegador.
  */
-import type { Consent, Decision, Review, Role, Sample, SampleState } from "./types.ts";
+import type { Consent, Decision, Profile, Provenance, QualityMetrics, Review, Role, Sample, SampleState } from "./types.ts";
 
 export const STATE_LABEL: Record<SampleState, string> = {
   borrador: "Borrador",
@@ -44,11 +44,27 @@ export function consentIsValid(consent: Consent | undefined): boolean {
 export function qualityProblems(sample: Sample, dominantHand: "derecha" | "izquierda"): string[] {
   const q = sample.quality;
   const problems: string[] = [];
-  if (q.fps < MIN_QUALITY.fps) problems.push(`Pocos cuadros por segundo (${q.fps.toFixed(0)} de ${MIN_QUALITY.fps}).`);
+  if (q.fps < MIN_QUALITY.fps) problems.push(`Pocos cuadros por segundo (${Math.floor(q.fps)} de ${MIN_QUALITY.fps}).`);
   const dominant = dominantHand === "derecha" ? q.rightHand : q.leftHand;
   if (dominant < MIN_QUALITY.hand) problems.push(`La mano dominante se perdió en ${pct(1 - dominant)} de los cuadros.`);
   if (q.face < MIN_QUALITY.face) problems.push(`El rostro se perdió en ${pct(1 - q.face)} de los cuadros.`);
   return problems;
+}
+
+/** Avisos que no impiden enviar la toma, pero conviene repetirla. */
+export function qualityWarnings({ startsHandsUp, endsHandsUp }: QualityMetrics): string[] {
+  const warnings: string[] = [];
+  if (startsHandsUp || endsHandsUp) {
+    const when = startsHandsUp && endsHandsUp ? "empezó y terminó" : startsHandsUp ? "empezó" : "terminó";
+    warnings.push(`La toma ${when} con las manos arriba y la seña puede estar cortada. Repítela con las manos abajo al inicio y al final.`);
+  }
+  return warnings;
+}
+
+/** De quién es la toma decide qué tipo de dato es; la base aplica la misma regla en create_sample. */
+export function provenanceFor(profile: Pick<Profile, "isDemo" | "signerProfile">): Provenance {
+  if (profile.isDemo) return "demo";
+  return profile.signerProfile === "autor_beta" ? "beta" : "real";
 }
 
 function pct(x: number): string {

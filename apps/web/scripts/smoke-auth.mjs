@@ -6,9 +6,12 @@
 // Recorre el "Verify" de la historia: sin sesión no se entra al Studio; sin invitación no
 // hay cuenta; el autor invitado se registra, entra como Administrador y ve el aviso de cámara.
 // Historia 1.2: el autor crea una frase con su rasgo no manual y su video maestro, y la ve en
-// el catálogo con 0 tomas; una cuenta demo de Curador lee el catálogo pero no lo edita.
+// el catálogo con 0 tomas; Historia 1.4: graba una toma, queda de borrador en el equipo y al
+// validarla su archivo llega a Storage. Una cuenta demo de Curador lee el catálogo pero no lo edita.
 import { randomUUID } from "node:crypto";
 import { startHarness } from "./harness.mjs";
+import { calibrate, checkDeviceTakes, finishedTakes, recordTake, turnOnCamera } from "./smoke-recording.mjs";
+import { personVideos } from "./test-person.mjs";
 import { testMp4 } from "./test-video.mjs";
 
 // Contraseña nueva en cada corrida (no hay credenciales fijas en el código).
@@ -20,7 +23,7 @@ if (!process.env.NEXT_PUBLIC_SUPABASE_URL && !useRunning) {
   process.exit(1);
 }
 
-const { base: BASE, browser, ok, waitForServer, close } = await startHarness(3211);
+const { base: BASE, browser, ok, waitForServer, close } = await startHarness(3211, { video: (await personVideos()).complete });
 const errors = [];
 
 try {
@@ -125,7 +128,33 @@ try {
   await page.getByRole("link", { name: /¿Te duele al respirar\?/ }).filter({ hasText: "0 tomas" }).filter({ hasText: "Lista para grabar" }).waitFor();
   ok("La frase nueva aparece en el catálogo con 0 tomas");
 
-  // 11. El Curador demo lee el catálogo real, pero no lo edita.
+  // 11. Graba una toma: el borrador se registra en la base, pero su archivo se queda en el equipo (AD-11).
+  await page.getByRole("link", { name: /¿Te duele al respirar\?/ }).click();
+  await page.getByRole("link", { name: "Grabar tomas" }).click();
+  const storage = [];
+  page.on("request", (r) => /\/storage\/v1\/object\/(?!sign)/.test(r.url()) && r.method() === "POST" && storage.push(r.url()));
+  await turnOnCamera(page);
+  await calibrate(page);
+  await recordTake(page, 3500);
+  await page.getByRole("button", { name: "Apagar cámara" }).click({ timeout: 30_000 });
+  await finishedTakes(page).first().waitFor({ timeout: 480_000 });
+  const [take] = await checkDeviceTakes(page, 1);
+  if (await page.getByText("No hubo conexión con la base").count()) throw new Error("El borrador no se registró en la base");
+  if (storage.length > 0) throw new Error(`El borrador no debía subir a Storage: ${storage.join(", ")}`);
+  ok(`Toma grabada a ${Math.round(take.doc.quality.fps)} fps: borrador registrado en la base y archivo solo en el equipo`);
+
+  // 12. Al validarla sube el archivo; después se lee desde la base, sin copia en el equipo.
+  await page.getByRole("button", { name: "Validar como autor" }).click();
+  await page.locator('[data-job="lista"]').getByText("Validado por el autor").waitFor({ timeout: 30_000 });
+  if (storage.length !== 1 || !/\/samples\/.+\.lsm\.json\.gz$/.test(storage[0])) throw new Error(`Subidas inesperadas: ${storage.join(", ")}`);
+  await checkDeviceTakes(page, 0);
+  await page.getByRole("link", { name: "Ver toma" }).click();
+  await page.waitForURL(/\/studio\/tomas\/[^/]+$/);
+  await page.reload();
+  await page.getByRole("img", { name: "Reproducción del esqueleto de la toma" }).waitFor({ timeout: 30_000 });
+  ok("El autor validó la toma: su archivo está en Storage y se reproduce desde ahí");
+
+  // 13. El Curador demo lee el catálogo real, pero no lo edita.
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await page.waitForURL(/\/ingresar/);
   await page.getByRole("button", { name: /Créala aquí/ }).click();
@@ -136,7 +165,7 @@ try {
   if (await page.getByRole("link", { name: "Nueva entrada" }).count()) throw new Error("La cuenta demo no debe editar el catálogo");
   ok("El Curador demo ve el catálogo sin botones para editarlo");
 
-  // 12. Una cuenta demo muestra su marca y su rol.
+  // 14. Una cuenta demo muestra su marca y su rol.
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await page.waitForURL(/\/ingresar/);
   await page.getByRole("button", { name: /Créala aquí/ }).click();
@@ -150,6 +179,7 @@ try {
   if (errors.length) throw new Error(`Errores en la página:\n${errors.join("\n")}`);
   console.log("Prueba de humo de cuentas completa.");
 } catch (e) {
+  if (errors.length) console.error(`Errores en la página:\n${errors.join("\n")}`);
   for (const ctx of browser.contexts())
     for (const pg of ctx.pages())
       console.error(

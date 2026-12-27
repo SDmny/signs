@@ -12,11 +12,11 @@ const DIR = fileURLToPath(new URL("../node_modules/.cache/signs-smoke", import.m
 
 /**
  * `crop`: recorte de la foto (958 × 1358); lo que cae fuera queda en blanco, como su fondo.
- * - complete: de cabeza a cadera y las dos manos, a 1280 × 720.
- * - noRightHand: en espejo y con una mano tapada, que así es la derecha; a 640 × 480 (también prueba el respaldo de resolución).
+ * - complete: de cabeza a cadera y las dos manos, a 640 × 480: sin GPU no siempre se codifica 720p a 20 fps.
+ * - noRightHand: en espejo y con una mano tapada, que así es la derecha; a 640 × 480.
  */
 const SCENES = {
-  complete: { width: 1280, height: 720, crop: { x: -1032, y: -40, height: 1700 } },
+  complete: { width: 640, height: 480, crop: { x: -454, y: -20, height: 1400 } },
   noRightHand: { width: 640, height: 480, crop: { x: -654, y: -40, height: 1700 }, mirror: true, hide: { x: 0, y: 1000, width: 290, height: 240 } },
 };
 

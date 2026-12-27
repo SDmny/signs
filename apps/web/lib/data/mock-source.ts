@@ -8,8 +8,10 @@
  */
 import {
   arbitrateSample,
+  consentIsValid,
   eligibleForPackage,
   nextBetaVersion,
+  provenanceFor,
   reviewSample,
   samplesToRetire,
   submitSample,
@@ -25,6 +27,7 @@ import type {
   Sample,
 } from "../domain/types.ts";
 import { validateEntry, videoProblem, type VideoFile } from "../domain/entry-rules.ts";
+import { createMemoryTakes, type TakeFileInfo, type TakeStore } from "../capture/device-takes.ts";
 import type { StateCounts } from "../studio/selectors.ts";
 import { createSeed, type Db } from "./seed.ts";
 
@@ -40,14 +43,24 @@ export type CatalogStatus =
   /** `counts`: tomas reales por entrada; las que no aparecen tienen 0. */
   | { origin: "supabase"; status: "ready"; counts: Record<string, StateCounts> };
 
+/** Las tomas propias: de quién son en el archivo y si ya se puede grabar. */
+export type RecordingStatus = { status: "ready"; signerId: string } | { status: "loading" } | { status: "error"; error: string };
+
 export interface State {
   db: Db;
   session: Session;
   catalog: CatalogStatus;
+  recording: RecordingStatus;
 }
 
+/** Una toma recién extraída. El identificador ya va dentro del archivo. */
 export interface NewSampleInput {
+  id: string;
   entryId: string;
+  consentId: string;
+  sessionId: string;
+  createdAt: string;
+  file: TakeFileInfo;
   quality: Sample["quality"];
 }
 
@@ -62,10 +75,18 @@ export interface DataSource {
   setMasterVideo(entryId: string, file: File, onProgress?: (fraction: number) => void): Promise<Result<string>>;
   /** URL temporal para reproducir un video maestro. */
   masterVideoUrl(path: string): Promise<Result<string>>;
-  addSample(input: NewSampleInput): Result<Sample>;
-  submitSample(sampleId: string): Result<Sample>;
+  /**
+   * Conecta las tomas de la cuenta con sesión, o las de ejemplo con `null`.
+   * Sin Supabase no hace nada.
+   */
+  loadSamples(userId: string | null): Promise<void>;
+  /** Guarda la toma como borrador en este equipo y la registra. */
+  addSample(input: NewSampleInput): Promise<Result<Sample>>;
+  /** Archivo `.lsm.json.gz` de una toma grabada. */
+  readTake(sampleId: string): Promise<Result<Uint8Array>>;
+  submitSample(sampleId: string): Promise<Result<Sample>>;
   trimSample(sampleId: string, startMs: number, endMs: number): Result<Sample>;
-  discardSample(sampleId: string): Result<null>;
+  discardSample(sampleId: string): Promise<Result<null>>;
   review(sampleId: string, scores: Record<RubricDimension, number>, decision: Decision, comment: string): Result<Sample>;
   arbitrate(sampleId: string, decision: Decision): Result<Sample>;
   publishVersion(packageId: string, bump: "minor" | "patch", notes: string): Result<string>;
@@ -85,12 +106,25 @@ export interface KeyValueStorage {
 /** Sube este número cuando cambie la forma de los datos para tirar lo guardado. */
 export const STORAGE_KEY = "lsm-beta-demo-v1";
 
+export const takePath = (signerId: string, sampleId: string) => `samples/${signerId}/${sampleId}.lsm.json.gz`;
+
+/** IndexedDB no pudo guardar: casi siempre es falta de espacio. */
+export function deviceFailure(err: unknown): Result<never> {
+  console.error("No se pudo guardar la toma", err);
+  return { ok: false, error: "No se pudo guardar la toma en este equipo. Revisa que haya espacio en el disco y vuelve a grabar." };
+}
+
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const fail = <T>(error: string): Result<T> => ({ ok: false, error });
 
-function fresh(): State {
-  return { db: createSeed(), session: { userId: "u_autor" }, catalog: { origin: "ejemplo", status: "ready" } };
-}
+const withStatus = (db: Db, session: Session): State => ({
+  db,
+  session,
+  catalog: { origin: "ejemplo", status: "ready" },
+  recording: { status: "ready", signerId: session.userId },
+});
+
+const fresh = () => withStatus(createSeed(), { userId: "u_autor" });
 
 function load(storage: KeyValueStorage | undefined): State {
   if (!storage) return fresh();
@@ -99,7 +133,7 @@ function load(storage: KeyValueStorage | undefined): State {
     if (raw) {
       const saved = JSON.parse(raw) as State;
       // Los guiones no se editan en la app: siempre los de esta versión, sin tirar las tomas guardadas.
-      return { ...saved, db: { ...saved.db, dialogs: createSeed().dialogs }, catalog: { origin: "ejemplo", status: "ready" } };
+      return withStatus({ ...saved.db, dialogs: createSeed().dialogs }, saved.session);
     }
   } catch {
     storage.removeItem(STORAGE_KEY);
@@ -135,7 +169,7 @@ function fakeSha(seed: string): string {
   return out.slice(0, 64);
 }
 
-export function createMockSource(storage?: KeyValueStorage, now: () => Date = () => new Date()): DataSource {
+export function createMockSource(storage?: KeyValueStorage, now: () => Date = () => new Date(), takes: TakeStore = createMemoryTakes()): DataSource {
   let state = load(storage);
   const listeners = new Set<() => void>();
 
@@ -170,15 +204,18 @@ export function createMockSource(storage?: KeyValueStorage, now: () => Date = ()
       return () => listeners.delete(listener);
     },
     signInAs(userId) {
+      if (userId === state.session.userId) return; // sin cambios no se avisa: AccountProvider lo llama cada vez que cambian los perfiles
       if (!state.db.profiles.some((p) => p.id === userId && p.active)) return;
-      commit({ ...state, session: { userId } });
+      commit(withStatus(state.db, { userId }));
     },
     reset() {
       storage?.removeItem(STORAGE_KEY);
+      takes.clear().catch((err: unknown) => console.error("No se pudieron borrar las tomas de este equipo", err));
       commit(fresh());
     },
 
     async loadCatalog() {},
+    async loadSamples() {},
 
     async saveEntry(entry) {
       const user = me();
@@ -220,31 +257,41 @@ export function createMockSource(storage?: KeyValueStorage, now: () => Date = ()
       return fail("En modo demostración el video no se guarda; se muestra un esqueleto.");
     },
 
-    addSample({ entryId, quality }) {
+    async addSample({ id, entryId, consentId, sessionId, createdAt, file, quality }) {
       const user = me();
       if (user.role === "student") return fail("El estudiante no graba tomas.");
-      const consent = state.db.consents.find((c) => c.profileId === user.id && c.revokedAt === null);
-      if (!consent) return fail("Firma tu consentimiento antes de grabar.");
-      const id = newId("smp_n", state.db.samples);
+      const consent = state.db.consents.find((c) => c.id === consentId);
+      if (consent?.profileId !== user.id || !consentIsValid(consent)) return fail("Firma tu consentimiento antes de grabar.");
       const sample: Sample = {
         id,
         entryId,
-        variantId: `var_${entryId}`,
+        variantId: state.db.variants.find((v) => v.entryId === entryId)?.id ?? "",
         signerId: user.id,
-        consentId: consent.id,
-        provenance: user.isDemo ? "demo" : "beta",
+        consentId,
+        provenance: provenanceFor(user),
         state: "borrador",
-        createdAt: now().toISOString(),
+        createdAt,
         quality,
-        path: `samples/${user.id}/${id}.lsm.json.gz`,
-        sha256: fakeSha(id + now().toISOString()),
+        path: takePath(user.id, id),
+        sha256: file.sha256,
         trim: null,
+        file: "equipo",
       };
+      try {
+        await takes.put({ id, signerId: user.id, sessionId, file, sample });
+      } catch (err) {
+        return deviceFailure(err);
+      }
       mutate((db) => db.samples.push(sample), "sample.create", id, `Grabó una toma de ${entryName(entryId)}`);
       return ok(sample);
     },
 
-    submitSample(sampleId) {
+    async readTake(sampleId) {
+      const take = await takes.get(sampleId).catch(() => undefined);
+      return take ? ok(take.file.bytes) : fail("El archivo de esta toma no está en este equipo.");
+    },
+
+    async submitSample(sampleId) {
       const sample = findSample(sampleId);
       if (!sample) return fail("No existe la toma.");
       if (sample.signerId !== state.session.userId) return fail("Solo quien grabó la toma puede enviarla.");
@@ -258,6 +305,7 @@ export function createMockSource(storage?: KeyValueStorage, now: () => Date = ()
     trimSample(sampleId, startMs, endMs) {
       const sample = findSample(sampleId);
       if (!sample) return fail("No existe la toma.");
+      if (sample.file) return fail("El recorte de tomas grabadas llega con la Historia 1.5.");
       if (sample.state !== "borrador") return fail("Solo se recortan tomas en borrador.");
       if (!(startMs >= 0 && endMs <= sample.quality.durationMs && endMs - startMs >= 400))
         return fail("El recorte debe durar al menos 0.4 s y quedar dentro de la toma.");
@@ -277,11 +325,12 @@ export function createMockSource(storage?: KeyValueStorage, now: () => Date = ()
       return ok(findSample(sampleId) as Sample);
     },
 
-    discardSample(sampleId) {
+    async discardSample(sampleId) {
       const sample = findSample(sampleId);
       if (!sample) return fail("No existe la toma.");
       if (sample.state !== "borrador") return fail("Solo se descartan borradores.");
       if (sample.signerId !== state.session.userId) return fail("Solo quien grabó la toma puede descartarla.");
+      if (sample.file) await takes.delete(sampleId).catch((err: unknown) => console.error("No se pudo borrar la toma de este equipo", err));
       mutate((db) => (db.samples = db.samples.filter((s) => s.id !== sampleId)), "sample.discard", sampleId, `Descartó una toma de ${entryName(sample.entryId)}`);
       return ok(null);
     },

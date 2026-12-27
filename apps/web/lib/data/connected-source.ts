@@ -1,15 +1,19 @@
 /**
- * Fuente de datos con Supabase. La Historia 1.2 conecta el catálogo; lo demás (tomas,
- * revisiones, paquetes) sigue en los datos de ejemplo hasta que llegue su historia.
+ * Fuente de datos con Supabase. La Historia 1.2 conecta el catálogo y la 1.4 las tomas propias;
+ * lo demás (revisiones, paquetes, tomas de otras personas) sigue en los datos de ejemplo hasta
+ * que llegue su historia.
  *
  * Concepto: envuelve la fuente simulada y cambia solo su parte. Las pantallas siguen
  * leyendo `state.db` y no saben de dónde viene cada tabla.
  */
 import { validateEntry, videoProblem } from "../domain/entry-rules.ts";
-import type { Result } from "../domain/samples.ts";
-import type { Entry } from "../domain/types.ts";
+import { provenanceFor, submitSample, type Result } from "../domain/samples.ts";
+import type { DeviceTake, TakeStore } from "../capture/device-takes.ts";
+import { countByState } from "../studio/selectors.ts";
+import type { Entry, Sample, SampleState } from "../domain/types.ts";
 import type { Catalog } from "./catalog-rows.ts";
-import type { CatalogStatus, DataSource, State } from "./mock-source.ts";
+import { deviceFailure, takePath, type CatalogStatus, type DataSource, type RecordingStatus, type State } from "./mock-source.ts";
+import type { OwnRecords } from "./sample-rows.ts";
 
 /** Lo que la fuente necesita de Supabase; en las pruebas se cambia por uno falso. */
 export interface CatalogGateway {
@@ -20,19 +24,48 @@ export interface CatalogGateway {
   signedUrl(path: string): Promise<Result<string>>;
 }
 
+export interface SamplesGateway {
+  /** Perfil de señante, consentimientos y tomas de la cuenta. */
+  load(userId: string): Promise<Result<OwnRecords>>;
+  /** Registra el borrador. Se puede repetir con la misma toma. */
+  create(take: DeviceTake): Promise<Result<null>>;
+  /** Sube el archivo y cambia el estado. Devuelve el estado nuevo. */
+  submit(sample: Sample, bytes: Uint8Array): Promise<Result<SampleState>>;
+  discard(sampleId: string): Promise<Result<null>>;
+  download(path: string): Promise<Result<Uint8Array>>;
+}
+
+export const LOADING_RECORDING: RecordingStatus = { status: "loading" };
 export const LOADING_CATALOG: CatalogStatus = { origin: "supabase", status: "loading" };
 
 const fail = <T>(error: string): Result<T> => ({ ok: false, error });
 
-export function createConnectedSource(base: DataSource, gateway: CatalogGateway): DataSource {
+export function createConnectedSource(base: DataSource, gateway: CatalogGateway, remote: SamplesGateway, takes: TakeStore): DataSource {
   let catalog: Catalog | null = null;
   let status = LOADING_CATALOG;
+  /** Cuenta con tomas reales; `null` mientras se usan las de ejemplo. */
+  let signerId: string | null = null;
+  let own: OwnRecords | null = null;
+  let recording: RecordingStatus | null = LOADING_RECORDING;
   const listeners = new Set<() => void>();
 
   const merge = (): State => {
     const state = base.getState();
     const db = catalog ? { ...state.db, packages: catalog.packages, entries: catalog.entries, variants: catalog.variants } : state.db;
-    return { ...state, db, catalog: status };
+    const current = { ...state, catalog: status, recording: recording ?? state.recording };
+    if (!own) return { ...current, db };
+    // Las pantallas ven a la cuenta de ejemplo del mismo rol (AccountProvider): lo real se le asigna a ella.
+    const me = state.session.userId;
+    const { profile } = own;
+    return {
+      ...current,
+      db: {
+        ...db,
+        profiles: db.profiles.map((p) => (p.id === me ? { ...p, ...profile } : p)),
+        consents: [...db.consents.filter((c) => c.profileId !== me), ...own.consents.map((c) => ({ ...c, profileId: me }))],
+        samples: [...db.samples.filter((s) => s.signerId !== me), ...own.samples.map((s) => ({ ...s, signerId: me }))],
+      },
+    };
   };
   // useSyncExternalStore pide el mismo objeto mientras nada cambie: se arma solo al cambiar algo.
   let state = merge();
@@ -60,6 +93,42 @@ export function createConnectedSource(base: DataSource, gateway: CatalogGateway)
       status = { origin: "supabase", status: "error", error: result.error };
       refresh();
     }
+  };
+
+  const findOwn = (sampleId: string) => own?.samples.find((s) => s.id === sampleId);
+
+  /** Cambia una toma propia (o la agrega, o la quita con `null`) y ajusta el conteo del catálogo. */
+  const setOwn = (sampleId: string, next: Sample | null) => {
+    if (!own) return;
+    const before = findOwn(sampleId);
+    const others = own.samples.filter((s) => s.id !== sampleId);
+    own = { ...own, samples: next ? [...others, next] : others };
+    const entryId = (next ?? before)?.entryId;
+    if (catalog && entryId) {
+      const counts = { ...(catalog.counts[entryId] ?? countByState([])) };
+      if (before && !before.unregistered) counts[before.state] -= 1;
+      if (next && !next.unregistered) counts[next.state] += 1;
+      setCatalog({ ...catalog, counts: { ...catalog.counts, [entryId]: counts } });
+    } else refresh();
+  };
+
+  const loadOwn = async (userId: string) => {
+    const [result, local] = await Promise.all([remote.load(userId), takes.list(userId).catch((): DeviceTake[] => [])]);
+    if (signerId !== userId) return; // cambió la cuenta mientras cargaba
+    if (!result.ok) {
+      recording = { status: "error", error: result.error };
+      return refresh();
+    }
+    const onDevice = new Set(local.map((t) => t.id));
+    const known = new Set(result.value.samples.map((s) => s.id));
+    // Borradores que se extrajeron sin conexión: se registran ahora.
+    const pending = await Promise.all(
+      local.filter((t) => !known.has(t.id)).map(async (t): Promise<Sample> => ({ ...t.sample, unregistered: !(await remote.create(t)).ok })),
+    );
+    if (signerId !== userId) return;
+    own = { ...result.value, samples: [...result.value.samples.map((s) => (onDevice.has(s.id) ? { ...s, file: "equipo" as const } : s)), ...pending] };
+    recording = { status: "ready", signerId: userId };
+    refresh();
   };
 
   return {
@@ -96,5 +165,86 @@ export function createConnectedSource(base: DataSource, gateway: CatalogGateway)
     },
 
     masterVideoUrl: (path) => gateway.signedUrl(path),
+
+    async loadSamples(userId) {
+      if (userId !== null && userId === signerId && recording?.status !== "error") return;
+      signerId = userId;
+      own = null;
+      recording = userId === null ? null : LOADING_RECORDING;
+      refresh();
+      if (userId !== null) await loadOwn(userId);
+    },
+
+    async addSample(input) {
+      if (!own || !signerId) return base.addSample(input);
+      const variant = catalog?.variants.find((v) => v.entryId === input.entryId);
+      if (!variant) return fail("Esa entrada no tiene variante. Recarga el catálogo.");
+      const sample: Sample = {
+        id: input.id,
+        entryId: input.entryId,
+        variantId: variant.id,
+        signerId,
+        consentId: input.consentId,
+        provenance: provenanceFor(own.profile),
+        state: "borrador",
+        createdAt: input.createdAt,
+        quality: input.quality,
+        path: takePath(signerId, input.id),
+        sha256: input.file.sha256,
+        trim: null,
+        file: "equipo",
+      };
+      const take: DeviceTake = { id: input.id, signerId, sessionId: input.sessionId, file: input.file, sample };
+      try {
+        await takes.put(take); // primero en el equipo: sin conexión la toma no se pierde
+      } catch (err) {
+        return deviceFailure(err);
+      }
+      const saved = { ...sample, unregistered: !(await remote.create(take)).ok };
+      setOwn(sample.id, saved);
+      return { ok: true, value: saved };
+    },
+
+    async readTake(sampleId) {
+      const sample = findOwn(sampleId);
+      return sample?.file === "nube" ? remote.download(sample.path) : base.readTake(sampleId);
+    },
+
+    async submitSample(sampleId) {
+      const sample = findOwn(sampleId);
+      if (!sample || !own) return base.submitSample(sampleId);
+      const check = submitSample(sample, own.consents.find((c) => c.id === sample.consentId), own.profile.dominantHand);
+      if (!check.ok) return check;
+      const take = await takes.get(sampleId).catch(() => undefined);
+      if (!take) return fail("El archivo de esta toma está en el equipo donde la grabaste. Envíala desde ahí.");
+      if (sample.unregistered) {
+        const created = await remote.create(take);
+        if (!created.ok) return created;
+      }
+      const sent = await remote.submit(sample, take.file.bytes);
+      if (!sent.ok) return sent;
+      const next: Sample = { ...sample, state: sent.value, file: "nube", unregistered: false };
+      setOwn(sampleId, next);
+      await takes.delete(sampleId).catch((err: unknown) => console.error("No se pudo borrar la copia de este equipo", err));
+      return { ok: true, value: next };
+    },
+
+    async discardSample(sampleId) {
+      const sample = findOwn(sampleId);
+      if (!sample) return base.discardSample(sampleId);
+      if (sample.state !== "borrador") return fail("Solo se descartan borradores.");
+      if (!sample.unregistered) {
+        const discarded = await remote.discard(sampleId);
+        if (!discarded.ok) return discarded;
+      }
+      await takes.delete(sampleId).catch((err: unknown) => console.error("No se pudo borrar la toma de este equipo", err));
+      setOwn(sampleId, sample.unregistered ? null : { ...sample, state: "rechazado", file: "falta" });
+      return { ok: true, value: null };
+    },
+
+    signConsent: (scopes) => (own ? fail("Cambiar tu consentimiento llega con la Historia 1.9.") : base.signConsent(scopes)),
+    revokeConsent: (id) => (own ? fail("Revocar tu consentimiento llega con la Historia 1.9.") : base.revokeConsent(id)),
+    publishVersion: (packageId, bump, notes) =>
+      own ? fail("Publicar paquetes con tus tomas llega con la Historia 1.6.") : base.publishVersion(packageId, bump, notes),
   };
 }

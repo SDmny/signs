@@ -19,7 +19,7 @@ Antes de subir cambios: `pnpm lint`, `pnpm typecheck` y `pnpm build`. La CI hace
 
 - **Sin** `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: modo demostración, como en el PR 7 (selector «Ver como», sin inicio de sesión).
 - **Con** ellas (en `.env.local`, ver `.env.example`): `proxy.ts` pide sesión en `/studio`, `/sim`, `/vocab` y `/admin`, `/ingresar` registra solo correos invitados y el encabezado muestra la cuenta, su rol y la marca «Cuenta demo». Prueba: `pnpm db:reset` en la raíz, `pnpm build` con las variables y `pnpm smoke:auth`.
-- Por ahora la identidad y el rol vienen de Supabase, pero los datos de las pantallas siguen en `localStorage`: el adaptador de Supabase para `DataSource` llega con las historias que las usan (1.7 en adelante).
+- La identidad, el catálogo y las tomas de una cuenta de autor vienen de Supabase. Revisiones, paquetes y simulador siguen con datos de ejemplo en `localStorage` hasta su historia.
 
 ## Cómo probar la demo
 
@@ -35,6 +35,7 @@ app/           rutas: /studio/…, /sim/…, /vocab/…, /acerca
 components/    pantallas y piezas de UI (studio/, sim/, vocab/, skeleton/, camera/, ui/)
 lib/domain/    tipos, reglas de estado de una toma y matriz de permisos (copian las funciones SQL)
 lib/data/      catálogo real (frases-beta.md) + datos de ejemplo, y la fuente de datos simulada
+lib/capture/   sesión, cola de extracción, codificación en un worker y tomas en IndexedDB
 lib/sim/       motor de diálogo, retroalimentación por capa, números y respuestas
 lib/vocab/     mazos, opciones de reconocimiento y repetición espaciada (ts-fsrs)
 lib/skeleton/  esqueleto sintético con los índices de MediaPipe
@@ -46,11 +47,12 @@ lib/supabase/  clientes de Supabase para el navegador
 
 ## Conceptos clave
 
-- **Fuente de datos intercambiable.** Las pantallas solo conocen la interfaz `DataSource` (`lib/data/mock-source.ts`). Hoy la cumple una versión en memoria que aplica las mismas reglas que las funciones SQL de la arquitectura (`submit_sample`, `review_sample`, `arbitrate_sample`…). Con Supabase configurado, `lib/data/connected-source.ts` envuelve esa versión y cambia solo lo que ya está conectado (el catálogo, Historia 1.2); el resto sigue con datos de ejemplo y las pantallas no cambian.
+- **Fuente de datos intercambiable.** Las pantallas solo conocen la interfaz `DataSource` (`lib/data/mock-source.ts`). Hoy la cumple una versión en memoria que aplica las mismas reglas que las funciones SQL de la arquitectura (`submit_sample`, `review_sample`, `arbitrate_sample`…). Con Supabase configurado, `lib/data/connected-source.ts` envuelve esa versión y cambia solo lo que ya está conectado (el catálogo, Historia 1.2, y las tomas de la cuenta, Historia 1.4); el resto sigue con datos de ejemplo y las pantallas no cambian.
 - **Lógica pura separada de la UI.** Las reglas (estados, permisos, diálogo, tarjetas) son funciones sin React en `lib/`, con pruebas de unidad al 100 % de líneas. La UI solo las llama; así SonarQube mide la lógica y la prueba de humo cubre las pantallas.
 - **Permisos en dos capas.** `lib/domain/permissions.ts` copia la matriz de la arquitectura para no mostrar botones que la base rechazaría, pero la seguridad real la ponen las políticas por fila (RLS) de Supabase (AD-04).
 - **Cache Components de Next.js 16.** Las rutas dinámicas (`/studio/frases/[id]`) leen sus parámetros dentro de `<Suspense>` (`components/ui/route-param.tsx`): Next arma una cáscara estática en el build y llena el contenido al abrirla.
 - **Verificación previa.** `components/camera/use-live-detection.ts` corre MediaPipe sobre cada cuadro que puede y mete el resultado en una ventana de 1 s; un indicador pasa a verde si la capa se vio en 70 % o más de esos cuadros, así no parpadea por una pérdida de un instante. Los umbrales están en `packages/capture/src/precheck.ts`.
+- **De la cámara al archivo.** Al grabar, la cámara se guarda como video en memoria. Después `packages/capture/src/extract.ts` lo decodifica cuadro por cuadro, Holistic saca los puntos, un Web Worker los comprime y valida, y el video se suelta. `lib/capture/queue.ts` hace una toma a la vez y se detiene mientras grabas.
 - **Nada sale del navegador.** MediaPipe 1.3.0 manda métricas de uso a Google (no video ni puntos) y no trae opción para apagarlas. La cabecera `Content-Security-Policy: connect-src` de `next.config.ts` solo permite conectarse a la app y a Supabase, así que el navegador las bloquea. En la consola verás un aviso rojo de `odml.pa.googleapis.com`: es ese bloqueo funcionando.
 - **Datos del estudiante en su dispositivo.** Perfil, progreso y tarjetas viven en el navegador (`lib/device-store.ts`); nada sale del equipo (INV-1).
 
@@ -60,9 +62,9 @@ lib/supabase/  clientes de Supabase para el navegador
 | --- | --- | --- |
 | Cuentas «Ver como» | Supabase Auth con invitación y rol en el JWT (hecho, con variables de entorno) | 1.1 |
 | Catálogo, ficha y video maestro | Tablas y bucket `reference/` de Supabase (hecho, con variables de entorno) | 1.2 |
-| Tomas, revisiones, paquetes y cuentas en `localStorage` | Cada historia agrega su parte a `connected-source.ts` | 1.4 a 1.9 |
+| Grabar, borradores y envío de tomas | Puntos reales con Holistic y codec `.lsm.json.gz` (hecho). Los borradores viven en IndexedDB; con variables de entorno, la fila va a la tabla `samples` y el archivo sube a Storage al enviarlo | 1.4 |
+| Revisiones, paquetes y cuentas en `localStorage` | Cada historia agrega su parte a `connected-source.ts` | 1.5 a 1.9 |
 | Verificación previa de encuadre | MediaPipe en vivo con indicadores por capa, en `packages/capture` (hecho) | 1.3 |
-| Extracción de puntos (barra de progreso) | Holistic cuadro por cuadro sobre el video grabado (PC-01) y codec `.lsm.json.gz` (PC-03) | 1.4 |
-| Esqueleto sintético | Video maestro real en la ficha (hecho, 1.2); toma real decodificada | 1.4 |
+| Esqueleto sintético | Las tomas grabadas ya muestran sus puntos reales (hecho, 1.4); quedan sintéticas las de ejemplo y las del simulador | 2.x |
 | Resultado del reconocedor (panel de simulación) | ONNX Runtime Web + DTW (PC-04) | 2.2, 2.3 |
 | Descarga de paquetes | Service worker con caché por hash | 2.5, 2.6 |

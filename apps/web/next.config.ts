@@ -5,8 +5,8 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
-  // @signs/capture se publica como TypeScript dentro del monorepo.
-  transpilePackages: ["@signs/capture"],
+  // Los paquetes del monorepo se publican como TypeScript.
+  transpilePackages: ["@signs/capture", "@signs/codec", "@signs/norm", "@signs/schema"],
   turbopack: {
     rules: {
       "*.css": {
