@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createMockSource, isEmail, STORAGE_KEY, type DataSource, type KeyValueStorage } from "./mock-source.ts";
 import { createMemoryTakes } from "../capture/device-takes.ts";
+import { syntheticTakeFile } from "../capture/test-take.ts";
 import { createSeed, slug } from "./seed.ts";
 import type { Sample } from "../domain/types.ts";
 import { coverage, reviewInbox, totals, countByState, samplesOf, reviewsOf } from "../studio/selectors.ts";
@@ -45,15 +46,20 @@ test("grabar, recortar, enviar y publicar como autor beta", async () => {
   if (!added.ok) return;
   assert.equal(added.value.provenance, "beta");
   assert.deepEqual(await src.readTake(added.value.id), { ok: true, value: file.bytes });
-  assert.equal(src.trimSample(added.value.id, 200, 3800).ok, false); // el recorte de tomas grabadas es la Historia 1.5
+  assert.equal((await src.trimSample(added.value.id, 200, 3800)).ok, false); // el archivo de esta prueba no es una toma de verdad
   const example = src.getState().db.samples.find((s) => s.state === "borrador" && !s.file) as Sample;
-  const trimmed = src.trimSample(example.id, 200, 1200);
+  const trimmed = await src.trimSample(example.id, 200, 1200);
   assert.ok(trimmed.ok);
   if (trimmed.ok) {
     assert.notEqual(trimmed.value.path, example.path);
     assert.equal(trimmed.value.quality.durationMs, 1000);
+    assert.deepEqual([trimmed.value.derivedFrom, trimmed.value.state], [example.id, "borrador"]);
+    assert.deepEqual(src.getState().db.samples.find((s) => s.id === example.id), example); // la original no cambia
+    const history = await src.sampleHistory(trimmed.value.id);
+    assert.ok(history.ok && history.value.length === 1);
+    if (history.ok) assert.equal(history.value[0].text, "Recortada de otra toma, de 0.2 s a 1.2 s");
   }
-  assert.equal(src.trimSample(example.id, 0, 100).ok, false);
+  assert.equal((await src.trimSample(example.id, 0, 100)).ok, false);
   const sent = await src.submitSample(added.value.id);
   assert.ok(sent.ok && sent.value.state === "validado_autor");
   const pub = src.publishVersion("pkg_urgencias", "minor", "Primera");
@@ -143,7 +149,7 @@ test("descartar y validaciones de toma", async () => {
   const src = createMockSource(undefined, fixedNow);
   assert.equal((await src.submitSample("nada")).ok, false);
   assert.equal((await src.discardSample("nada")).ok, false);
-  assert.equal(src.trimSample("nada", 0, 1000).ok, false);
+  assert.equal((await src.trimSample("nada", 0, 1000)).ok, false);
   assert.equal(src.review("nada", { configuracion: 1, movimiento: 1, ubicacion: 1, no_manual: 1, naturalidad: 1 }, "aprobar", "").ok, false);
   assert.equal(src.arbitrate("nada", "aprobar").ok, false);
   const added = await record(src, "phr_urg_001");
@@ -156,7 +162,9 @@ test("descartar y validaciones de toma", async () => {
   assert.equal((await src.readTake(added.value.id)).ok, false);
   const validated = src.getState().db.samples.find((s) => s.state === "validado_autor") as { id: string };
   assert.equal((await src.discardSample(validated.id)).ok, false);
-  assert.equal(src.trimSample(validated.id, 0, 1000).ok, false);
+  src.signInAs("u_curador");
+  assert.equal((await src.trimSample(validated.id, 0, 1000)).ok, false);
+  assert.equal((await src.retireSample(validated.id)).ok, false);
 });
 
 test("persistencia en el almacenamiento y reinicio", () => {
@@ -213,4 +221,33 @@ test("si el equipo no puede guardar el archivo, la toma no aparece", async () =>
   src.reset();
   await src.loadSamples(null);
   assert.deepEqual(src.getState().recording, { status: "ready", signerId: "u_autor" });
+});
+
+test("recortar y retirar una toma grabada: archivo nuevo en el equipo y la original intacta", async () => {
+  const store = createMemoryTakes();
+  const src = createMockSource(undefined, fixedNow, store);
+  const take = await syntheticTakeFile("grabada");
+  const add = (id: string) =>
+    src.addSample({ id, entryId: "phr_urg_005", consentId: "con_autor", sessionId: "s1", createdAt: fixedNow().toISOString(), file: take, quality: { ...quality, durationMs: take.durationMs } });
+  assert.ok((await add("grabada")).ok);
+  const trimmed = await src.trimSample("grabada", 500, 4000);
+  assert.ok(trimmed.ok);
+  if (!trimmed.ok) return;
+  assert.notEqual(trimmed.value.sha256, take.sha256);
+  assert.deepEqual(await src.readTake("grabada"), { ok: true, value: take.bytes });
+  assert.equal((await store.get(trimmed.value.id))?.sample.derivedFrom, "grabada");
+
+  assert.equal((await src.retireSample("nada")).ok, false);
+  assert.equal((await src.retireSample("grabada")).ok, false); // sigue en borrador
+  assert.ok((await src.submitSample("grabada")).ok);
+  assert.ok((await src.retireSample("grabada")).ok);
+  const retired = src.getState().db.samples.find((s) => s.id === "grabada");
+  assert.deepEqual([retired?.state, retired?.file, await store.get("grabada")], ["retirado", "falta", undefined]);
+  assert.equal((await src.trimSample("grabada", 500, 4000)).ok, false);
+
+  await store.delete(trimmed.value.id);
+  assert.match((await src.trimSample(trimmed.value.id, 0, 1000) as { error: string }).error, /no está en este equipo/);
+  assert.ok((await add("llena")).ok);
+  store.put = () => Promise.reject(new Error("disco lleno"));
+  assert.match((await src.trimSample("llena", 500, 4000) as { error: string }).error, /espacio en el disco/);
 });

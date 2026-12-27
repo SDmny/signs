@@ -41,12 +41,28 @@ export async function checkNoConsent(browser, base) {
   }
 }
 
-/** Graba una toma con manos libres y la termina con el botón a los `ms`. */
+/** Graba una toma con manos libres y la termina con el botón a los `ms`, si no terminó sola antes. */
 export async function recordTake(page, ms = 2500) {
   await page.getByRole("button", { name: "Grabar con manos libres" }).click({ timeout: 60_000 });
   await page.getByText("¡Ya! Grabando").waitFor({ timeout: 60_000 });
   await page.waitForTimeout(ms);
-  await page.getByRole("button", { name: "Terminar" }).click();
+  // La toma también termina sola a los 6 s. En un equipo muy lento eso puede pasar antes de que
+  // llegue el clic: entonces el botón desaparece y no hay nada que pulsar.
+  const finish = page.getByRole("button", { name: "Terminar" });
+  const gone = finish.waitFor({ state: "detached", timeout: 30_000 });
+  await Promise.any([finish.click({ timeout: 30_000 }), gone]);
+  await gone;
+}
+
+/** Desde la página de una toma, quita el primer 20 % y espera la página del recorte. Devuelve su identificador. */
+export async function trimTake(page) {
+  const before = page.url();
+  await page.getByLabel(/^Inicio:/).fill("0.2");
+  await page.getByRole("button", { name: /^Guardar recorte de/ }).click();
+  await page.waitForURL((url) => /\/studio\/tomas\/[^/]+$/.test(url.href) && url.href !== before, { timeout: 30_000 });
+  await page.getByText("Este es un recorte de").waitFor();
+  await page.getByRole("list", { name: "Historial de la toma" }).getByText(/^.*Recortada de otra toma/).waitFor();
+  return new URL(page.url()).pathname.split("/").at(-1);
 }
 
 export const finishedTakes = (page) => page.locator('[data-job="lista"]');
@@ -70,9 +86,9 @@ export const markFluidInDemo = (page, sampleId) =>
     { sampleId, fps: FLUID_FPS },
   );
 
-/** Con Supabase: cambia los fps en la llamada que registra el borrador. Se ve al volver a cargar la página. */
+/** Con Supabase: cambia los fps en la llamada que registra el borrador o su recorte. Se ve al volver a cargar la página. */
 export const markFluidInDatabase = (page) =>
-  page.route("**/rest/v1/rpc/create_sample", (route) => {
+  page.route(/\/rest\/v1\/rpc\/(create|trim)_sample$/, (route) => {
     const args = route.request().postDataJSON();
     return route.continue({ postData: { ...args, p_quality: { ...args.p_quality, fps: FLUID_FPS } } });
   });
@@ -105,7 +121,7 @@ export async function checkDeviceTakes(page, expected) {
     const { doc, raw } = await readTakeFile(file.bytes); // falla si no cumple el esquema
     if (file.bytes.length >= MAX_BYTES) throw new Error(`La toma pesa ${file.bytes.length} bytes`);
     if (createHash("sha256").update(file.bytes).digest("hex") !== sample.sha256) throw new Error("El sha256 no coincide con el archivo");
-    docs.push({ id: sample.id, doc, raw, bytes: file.bytes.length });
+    docs.push({ id: sample.id, sha256: sample.sha256, doc, raw, bytes: file.bytes.length });
   }
   if (expected > 0 && new Set(docs.map(({ doc }) => doc.capture.session_id)).size !== 1) throw new Error("Las tomas debían compartir la sesión");
   if (docs.some(({ doc }) => !(doc.capture.calibration?.brow_eye > 0))) throw new Error("Falta el rostro neutral en el archivo");

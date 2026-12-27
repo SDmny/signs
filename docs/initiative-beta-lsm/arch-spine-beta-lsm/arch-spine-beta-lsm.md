@@ -128,6 +128,8 @@ La base guarda metadatos, estados y relaciones; los landmarks y videos viven en 
 - `save_entry(...)`: crea o edita una entrada con su variante y sus señas en una transacción; corre con los permisos de quien llama, así que deciden las políticas RLS.
 - `catalog_sample_counts()`: tomas por entrada y estado, sin exponer las filas de `samples`.
 - `create_sample(…)`: registra un Borrador con su ruta y sha256, sin archivo en Storage (AD-11). La base decide la procedencia según la cuenta. Repetirla con el mismo id no duplica la fila. `discard_sample(sample_id)` pasa el borrador propio a Rechazado.
+- `trim_sample(…)`: registra el recorte de una toma propia como un Borrador nuevo con `derived_from`; copia variante, sesión, consentimiento y procedencia de la original, que no cambia (INV-E01-1).
+- `retire_sample(sample_id)`: el autor pasa su toma de `validado_autor` a Retirado. Devuelve si la app debe borrar el archivo de Storage: no se borra si la toma ya está en una versión publicada (INV-4).
 - `submit_sample(sample_id)`: Borrador a En revisión; exige consentimiento vigente, el archivo en Storage y calidad mínima (20 fps; rostro y mano dominante en 80 % de los cuadros). Las tomas `beta` van a `validado_autor` con `author_validate_sample`.
 - `review_sample(sample_id, scores, decision, comment)`: guarda la revisión; impide revisar tomas propias; con una aprobación de cada tipo pasa a Validado, con un rechazo a Rechazado, con decisiones opuestas a Arbitraje.
 - `arbitrate_sample(sample_id, decision)`: solo `curator`.

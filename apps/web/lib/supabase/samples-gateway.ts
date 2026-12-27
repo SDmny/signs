@@ -1,7 +1,7 @@
 /** Tomas en Supabase: filas por funciones SQL y archivos en el bucket privado `samples/` (Historia 1.4). */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SamplesGateway } from "../data/connected-source.ts";
-import { createSampleArgs, sampleErrorMessage, toOwnRecords, type ConsentRow, type ProfileRow, type SampleRow } from "../data/sample-rows.ts";
+import { createSampleArgs, sampleErrorMessage, toOwnRecords, toSampleEvents, trimSampleArgs, type AuditRow, type ConsentRow, type ProfileRow, type SampleRow } from "../data/sample-rows.ts";
 import { readAll } from "./read-all.ts";
 
 const BUCKET = "samples";
@@ -12,6 +12,11 @@ const failure = (error: { code?: string; message?: string }) => ({ ok: false as 
 
 export function createSamplesGateway(supabase: SupabaseClient): SamplesGateway {
   const storage = () => supabase.storage.from(BUCKET);
+  /** El estado ya cambió: si falla el borrado solo sobra un archivo, no se deshace nada. */
+  const removeFile = async (path: string) => {
+    const { error } = await storage().remove([objectName(path)]);
+    if (error) console.error("No se pudo borrar el archivo de Storage", error);
+  };
   return {
     async load(userId) {
       try {
@@ -21,7 +26,7 @@ export function createSamplesGateway(supabase: SupabaseClient): SamplesGateway {
           readAll<SampleRow>((from, to) =>
             supabase
               .from("samples")
-              .select("id, variant_id, consent_id, provenance, state, file_path, sha256, size_bytes, quality, created_at")
+              .select("id, variant_id, consent_id, provenance, state, file_path, sha256, size_bytes, quality, created_at, derived_from")
               .eq("signer_id", userId)
               .order("created_at")
               .order("id")
@@ -39,7 +44,7 @@ export function createSamplesGateway(supabase: SupabaseClient): SamplesGateway {
     },
 
     async create(take) {
-      const { error } = await supabase.rpc("create_sample", createSampleArgs(take));
+      const { error } = await (take.sample.derivedFrom ? supabase.rpc("trim_sample", trimSampleArgs(take)) : supabase.rpc("create_sample", createSampleArgs(take)));
       return error ? failure(error) : { ok: true, value: null };
     },
 
@@ -58,9 +63,29 @@ export function createSamplesGateway(supabase: SupabaseClient): SamplesGateway {
       return failure(error);
     },
 
-    async discard(sampleId) {
-      const { error } = await supabase.rpc("discard_sample", { p_id: sampleId });
-      return error ? failure(error) : { ok: true, value: null };
+    async discard(sample) {
+      const { error } = await supabase.rpc("discard_sample", { p_id: sample.id });
+      if (error) return failure(error);
+      await removeFile(sample.path);
+      return { ok: true, value: null };
+    },
+
+    async retire(sample) {
+      const { data: removable, error } = await supabase.rpc("retire_sample", { p_id: sample.id });
+      if (error) return failure(error);
+      if (removable) await removeFile(sample.path);
+      return { ok: true, value: null };
+    },
+
+    async history(sampleId) {
+      const { data, error } = await supabase
+        .from("audit_log")
+        .select("id, action, detail, at")
+        .eq("entity", "sample")
+        .eq("entity_id", sampleId)
+        .order("id")
+        .overrideTypes<AuditRow[], { merge: false }>();
+      return error ? failure(error) : { ok: true, value: toSampleEvents(data) };
     },
 
     async download(path) {

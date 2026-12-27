@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useState } from "react";
 import { NoAccess } from "@/components/layout/studio-nav";
-import { Button, Card, EmptyState, Notice, PageHeader, SampleNote } from "@/components/ui/primitives";
+import { Badge, Button, Card, EmptyState, Notice, PageHeader, SampleNote } from "@/components/ui/primitives";
 import { ProvenanceBadge, StateBadge } from "@/components/ui/state-badge";
 import { useAppState, useMe, useSource } from "@/lib/data/provider";
 import { can } from "@/lib/domain/permissions.ts";
-import { STATE_LABEL } from "@/lib/domain/samples.ts";
+import { STATE_LABEL, trimOf } from "@/lib/domain/samples.ts";
 import type { SampleState } from "@/lib/domain/types.ts";
 import { formatDate, seconds } from "@/lib/format.ts";
 import { countByState, samplesOf } from "@/lib/studio/selectors.ts";
@@ -27,7 +27,8 @@ export function MySamples() {
   const mine = samplesOf(db, me.id);
   const counts = countByState(mine);
   const shown = filter === "todas" ? mine : mine.filter((s) => s.state === filter);
-  const drafts = mine.filter((s) => s.state === "borrador");
+  // Una original con recorte no se envía junto con los demás: sería la misma seña dos veces.
+  const drafts = mine.filter((s) => s.state === "borrador" && !trimOf(mine, s.id));
   const entryOf = (id: string) => db.entries.find((e) => e.id === id);
 
   const submitAll = async () => {
@@ -52,7 +53,7 @@ export function MySamples() {
             ? "Tus tomas demo pasan por doble revisión: un intérprete y una persona sorda."
             : "Como autor de la beta, al enviar una toma tú mismo la validas (Validado por el autor)."
         }
-        actions={drafts.length > 0 && <Button disabled={sending} onClick={submitAll}>{sending ? "Enviando…" : `Enviar ${drafts.length} borradores`}</Button>}
+        actions={drafts.length > 0 && <Button disabled={sending} onClick={submitAll}>{sending ? "Enviando…" : `Enviar ${drafts.length === 1 ? "1 borrador" : `${drafts.length} borradores`}`}</Button>}
       />
       {message && <Notice kind={message.kind} className="mb-4">{message.text}</Notice>}
       <ExtractionStatus />
@@ -92,6 +93,8 @@ export function MySamples() {
                     </span>
                     <span className="text-slate-700">{formatDate(s.createdAt)}</span>
                     <span className="tabular-nums text-slate-700">{seconds(s.quality.durationMs)}</span>
+                    {trimOf(mine, s.id) && <Badge>Tiene recorte</Badge>}
+                    {s.derivedFrom && <Badge tone="sky">Recorte</Badge>}
                     <ProvenanceBadge provenance={s.provenance} />
                     <StateBadge state={s.state} />
                   </Link>

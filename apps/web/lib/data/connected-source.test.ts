@@ -5,7 +5,8 @@ import { catalogErrorMessage, packageIdOf, packageSlugOf, parseNonManual, saveEn
 import { createConnectedSource, type CatalogGateway, type SamplesGateway } from "./connected-source.ts";
 import { createMockSource, type DataSource, type NewSampleInput } from "./mock-source.ts";
 import { createMemoryTakes } from "../capture/device-takes.ts";
-import { createSampleArgs, sampleErrorMessage, toOwnRecords, type SampleRow } from "./sample-rows.ts";
+import { syntheticTakeFile } from "../capture/test-take.ts";
+import { createSampleArgs, sampleErrorMessage, toOwnRecords, toSampleEvents, trimSampleArgs, type SampleRow } from "./sample-rows.ts";
 
 const tables: CatalogTables = {
   packages: [{ id: 7, slug: "urgencias-primer-contacto", name: "Urgencias", category: "Salud", description: "", student_profiles: ["paramedico"] }],
@@ -176,6 +177,7 @@ const row = (id: string, state: SampleRow["state"]): SampleRow => ({
   size_bytes: 2048,
   quality: { fps: 25, duration_ms: 4000, face_detected_ratio: 1, right_hand_detected_ratio: 0.9, hands_up_at_end: 1, raro: "x" },
   created_at: "2026-12-27T00:00:00Z",
+  derived_from: null,
 });
 
 /** Supabase falso para las tomas: anota las llamadas. */
@@ -196,7 +198,9 @@ function remoteSamples(rows: SampleRow[] = [], over: Partial<SamplesGateway> = {
     load: async (userId) => ({ ok: true, value: toOwnRecords(userId, profile, consents, rows, (v) => v.replace("-v1", "")) }),
     create: async (take) => (calls.push(`create ${take.id}`), done),
     submit: async (sample) => (calls.push(`submit ${sample.id}`), { ok: true, value: "validado_autor" }),
-    discard: async (id) => (calls.push(`discard ${id}`), done),
+    discard: async ({ id }) => (calls.push(`discard ${id}`), done),
+    retire: async ({ id }) => (calls.push(`retire ${id}`), done),
+    history: async (id) => ({ ok: true, value: [{ id: "1", at: "2026-12-27T00:00:00Z", text: id }] }),
     download: async (path) => ({ ok: true, value: new TextEncoder().encode(path) }),
     ...over,
   };
@@ -330,4 +334,82 @@ test("errores de las tomas: al cargar, al guardar en el equipo y los mensajes de
   assert.match(sampleErrorMessage({}), /conexión/);
   const args = createSampleArgs({ id: "t", signerId: USER, sessionId: "s", file: newTake("t").file, sample: { ...mine(src)[0], quality: { ...newTake("t").quality, startsHandsUp: true } } });
   assert.deepEqual([args.p_size_bytes, args.p_frame_count, args.p_quality.hands_up_at_start, args.p_quality.left_hand_detected_ratio], [10, 100, 1, 0.2]);
+});
+
+test("recortar con Supabase: otra toma ligada a la original, también si la original ya se envió", async () => {
+  const { base, gateway } = setup();
+  const file = await syntheticTakeFile("t1");
+  const { remote, calls } = remoteSamples([row("r1", "validado_autor"), { ...row("r2", "borrador"), derived_from: "r1" }], {
+    download: async (path) => (path.includes("/r1.") ? { ok: true, value: file.bytes } : { ok: false, error: "corte" }),
+  });
+  const takes = createMemoryTakes();
+  const src = connect(base, gateway, remote, takes);
+  await src.loadCatalog();
+  await src.loadSamples(USER);
+  assert.equal(mine(src).find((s) => s.id === "r2")?.derivedFrom, "r1");
+  assert.equal((await src.trimSample("r2", 0, 2000)).ok, false); // su archivo está en otro equipo
+  assert.equal((await src.trimSample("no-es-mia", 0, 2000)).ok, false);
+
+  const trimmed = await src.trimSample("r1", 500, 3500);
+  assert.ok(trimmed.ok);
+  if (!trimmed.ok) return;
+  const { id, path, state, derivedFrom, signerId, variantId } = trimmed.value;
+  assert.deepEqual([path, state, derivedFrom, signerId, variantId], [`samples/${USER}/${id}.lsm.json.gz`, "borrador", "r1", USER, "phr_1-v1"]);
+  assert.equal(mine(src).find((s) => s.id === "r1")?.state, "validado_autor");
+  assert.deepEqual(calls, [`create ${id}`]);
+  assert.equal(drafts(src), 3);
+
+  const saved = await takes.get(id);
+  assert.ok(saved);
+  const args = trimSampleArgs(saved);
+  assert.deepEqual([args.p_source_id, args.p_start_ms, args.p_end_ms, args.p_sha256], ["r1", 500, 3500, trimmed.value.sha256]);
+
+  assert.ok((await src.submitSample(id)).ok);
+  assert.ok((await src.retireSample("r1")).ok);
+  assert.equal((await src.retireSample("r1")).ok, false);
+  assert.deepEqual([mine(src).find((s) => s.id === "r1")?.state, mine(src).find((s) => s.id === "r1")?.file], ["retirado", "falta"]);
+  assert.deepEqual(calls.slice(1), [`submit ${id}`, "retire r1"]);
+  assert.equal((await src.retireSample("no-es-mia")).ok, false);
+});
+
+test("recortar sin conexión: primero se registra la original; el recorte se registra después", async () => {
+  const { base, gateway } = setup();
+  const file = await syntheticTakeFile("t1");
+  const { remote, calls } = remoteSamples([row("r1", "validado_autor")], { download: async () => ({ ok: false, error: "corte" }) });
+  const { create } = remote;
+  const takes = createMemoryTakes();
+  const src = connect(base, gateway, remote, takes);
+  await src.loadCatalog();
+  await src.loadSamples(USER);
+  assert.deepEqual(await src.trimSample("r1", 0, 2000), { ok: false, error: "corte" });
+  remote.create = async () => ({ ok: false, error: "sin red" });
+  await src.addSample({ ...newTake("t1"), file });
+  assert.deepEqual(await src.sampleHistory("t1"), { ok: true, value: [] });
+  assert.deepEqual(await src.trimSample("t1", 500, 3500), { ok: false, error: "sin red" });
+  assert.equal((await takes.list(USER)).length, 1);
+
+  let online = true;
+  remote.create = async (take) => {
+    if (!online) return { ok: false, error: "sin red" };
+    online = false; // se corta justo después de registrar la original
+    return create(take);
+  };
+  const trimmed = await src.trimSample("t1", 500, 3500);
+  assert.ok(trimmed.ok && trimmed.value.unregistered);
+  assert.deepEqual(calls, ["create t1"]);
+  assert.equal(mine(src).find((s) => s.id === "t1")?.unregistered, false);
+  const history = await src.sampleHistory("t1");
+  assert.ok(history.ok && history.value[0].text === "t1");
+  assert.ok((await src.sampleHistory("no-es-mia")).ok);
+  await takes.delete("t1");
+  assert.match((await src.trimSample("t1", 500, 3500) as { error: string }).error, /no está en este equipo/);
+});
+
+test("bitácora de una toma en español", () => {
+  const event = (action: string, detail = {}) => toSampleEvents([{ id: 1, action, detail, at: "2026-12-27T00:00:00Z" }])[0].text;
+  assert.equal(event("sample.trim", { derived_from: "x", start_ms: 400, end_ms: 3100 }), "Recortada de otra toma, de 0.4 s a 3.1 s");
+  assert.deepEqual(["create", "submit", "author_validate", "discard", "retire"].map((a) => event(`sample.${a}`)), [
+    "Registrada en la base", "Enviada a revisión", "Validada por el autor", "Descartada", "Retirada por su autor",
+  ]);
+  assert.equal(event("sample.otra"), "sample.otra");
 });

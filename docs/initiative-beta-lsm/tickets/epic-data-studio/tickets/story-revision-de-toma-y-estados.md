@@ -52,3 +52,12 @@ Verify: El autor recorta una toma, la marca `validado_autor` y ve los dos cambio
 - parent — docs/initiative-beta-lsm/tickets/epic-data-studio/epic-data-studio.md, Requirements
 - prd — docs/initiative-beta-lsm/prd-beta-lsm/prd-beta-lsm.md, "Historia 1.5", pantalla "Mis tomas"
 - architecture — docs/initiative-beta-lsm/arch-spine-beta-lsm/arch-spine-beta-lsm.md, "Funciones de transición"
+
+## Notes
+
+- Decision: 2026-12-27 — Se puede recortar un borrador o una toma ya enviada. El recorte siempre es un borrador nuevo; la original conserva su archivo y su estado.
+- Decision: 2026-12-27 — «Enviar borradores» salta las originales que ya tienen recorte, para no mandar la misma seña dos veces. Una por una sí se pueden enviar.
+- Decision: 2026-12-27 — Se agrega «Retirar» (`retire_sample`, `validado_autor` a `retirado`), que pide el criterio 3 del PRD. No se deshace, porque borra el archivo.
+- Decision: 2026-12-27 — La original debe estar registrada en la base antes de recortarla; el recorte sí puede quedar pendiente si se corta la conexión.
+- Hecho: 2026-12-27 — Recorte, retiro e historial leído de `audit_log`. E01-REQ-12 y el envío a revisión ya venían de la 1.4. El borrado al rechazar llega con la 1.8 y el retiro por consentimiento con la 1.9.
+- Para la 1.6: decidir si un paquete excluye una original cuando su recorte también está validado.

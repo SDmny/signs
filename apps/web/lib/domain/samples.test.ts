@@ -8,7 +8,10 @@ import {
   qualityProblems,
   reviewSample,
   samplesToRetire,
+  retireSample,
   submitSample,
+  trimOf,
+  trimProblem,
 } from "./samples.ts";
 import { can, canEnterStudio, capabilities } from "./permissions.ts";
 import type { Consent, Review, Sample } from "./types.ts";
@@ -133,4 +136,21 @@ test("permisos de la matriz de la arquitectura", () => {
   assert.ok(capabilities("student").includes("package.download"));
   assert.equal(canEnterStudio("student"), false);
   assert.equal(canEnterStudio("contributor"), true);
+});
+
+test("recorte: tramo válido, estados y original con recorte vigente", () => {
+  const s = sample({ file: "equipo" });
+  assert.equal(trimProblem(s, 500, 3500), null);
+  assert.equal(trimProblem(sample({ state: "validado_autor", file: "nube" }), 0, 3500), null);
+  assert.match(trimProblem(s, 0, 4000) ?? "", /Mueve/);
+  for (const [a, b] of [[-1, 2000], [0, 4001], [1000, 1399], [Number.NaN, 2000]]) assert.match(trimProblem(s, a, b) ?? "", /0\.4 s/);
+  for (const over of [{ file: "falta" }, { state: "rechazado" }, { state: "retirado" }] as Partial<Sample>[]) assert.match(trimProblem(sample(over), 500, 3500) ?? "", /disponible/);
+  const cut = sample({ id: "s2", derivedFrom: "s1" });
+  assert.equal(trimOf([s, cut], "s1"), cut);
+  assert.equal(trimOf([s, { ...cut, state: "rechazado" }], "s1"), undefined); // al descartar el recorte, la original vuelve a contar
+});
+
+test("retirar: solo tomas validadas por su autor", () => {
+  assert.deepEqual(retireSample(sample({ state: "validado_autor" })), { ok: true, value: "retirado" });
+  assert.equal(retireSample(sample({ state: "en_revision" })).ok, false);
 });

@@ -7,10 +7,11 @@
 // hay cuenta; el autor invitado se registra, entra como Administrador y ve el aviso de cámara.
 // Historia 1.2: el autor crea una frase con su rasgo no manual y su video maestro, y la ve en
 // el catálogo con 0 tomas; Historia 1.4: graba una toma, queda de borrador en el equipo y al
-// validarla su archivo llega a Storage. Una cuenta demo de Curador lee el catálogo pero no lo edita.
+// validarla su archivo llega a Storage. Historia 1.5: la recorta, valida el recorte, ve los dos
+// cambios en su historial y retira la original. Una cuenta demo de Curador lee el catálogo pero no lo edita.
 import { randomUUID } from "node:crypto";
 import { startHarness } from "./harness.mjs";
-import { calibrate, checkDeviceTakes, finishedTakes, markFluidInDatabase, recordTake, turnOnCamera } from "./smoke-recording.mjs";
+import { calibrate, checkDeviceTakes, finishedTakes, markFluidInDatabase, recordTake, trimTake, turnOnCamera } from "./smoke-recording.mjs";
 import { personVideos } from "./test-person.mjs";
 import { testMp4 } from "./test-video.mjs";
 
@@ -154,7 +155,30 @@ try {
   await page.getByRole("img", { name: "Reproducción del esqueleto de la toma" }).waitFor({ timeout: 30_000 });
   ok("El autor validó la toma: su archivo está en Storage y se reproduce desde ahí");
 
-  // 13. El Curador demo lee el catálogo real, pero no lo edita.
+  // 13. Recorta la toma ya validada: el recorte es otra toma, y su historial sale de la bitácora (Historia 1.5).
+  const originalUrl = page.url();
+  await trimTake(page);
+  await checkDeviceTakes(page, 1);
+  await page.reload(); // toma los fps de la base (markFluidInDatabase)
+  await page.getByRole("button", { name: "Validar como autor" }).click();
+  await page.getByText("La validaste como autor.").waitFor({ timeout: 30_000 });
+  if (storage.length !== 2 || storage[0] === storage[1]) throw new Error(`El recorte debía subir su propio archivo: ${storage.join(", ")}`);
+  await page.reload();
+  const history = page.getByRole("list", { name: "Historial de la toma" });
+  await history.getByText(/Recortada de otra toma/).waitFor();
+  await history.getByText(/Validada por el autor/).waitFor();
+  ok("El recorte es un archivo nuevo y su historial muestra los dos cambios");
+
+  // 14. Retira la original: cambia de estado y su archivo se borra de Storage.
+  await page.goto(originalUrl);
+  const removed = page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().includes("/storage/v1/object/samples"));
+  await page.getByRole("button", { name: "Retirar toma" }).click();
+  await page.getByRole("button", { name: "Sí, retirar" }).click();
+  if (!(await removed).ok()) throw new Error("No se borró el archivo de la toma retirada");
+  await history.getByText(/Retirada por su autor/).waitFor();
+  ok("La original quedó retirada y sin archivo en Storage");
+
+  // 15. El Curador demo lee el catálogo real, pero no lo edita.
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await page.waitForURL(/\/ingresar/);
   await page.getByRole("button", { name: /Créala aquí/ }).click();
@@ -165,7 +189,7 @@ try {
   if (await page.getByRole("link", { name: "Nueva entrada" }).count()) throw new Error("La cuenta demo no debe editar el catálogo");
   ok("El Curador demo ve el catálogo sin botones para editarlo");
 
-  // 14. Una cuenta demo muestra su marca y su rol.
+  // 16. Una cuenta demo muestra su marca y su rol.
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await page.waitForURL(/\/ingresar/);
   await page.getByRole("button", { name: /Créala aquí/ }).click();

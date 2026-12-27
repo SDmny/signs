@@ -12,9 +12,11 @@ import {
   eligibleForPackage,
   nextBetaVersion,
   provenanceFor,
+  retireSample,
   reviewSample,
   samplesToRetire,
   submitSample,
+  trimProblem,
   type Result,
 } from "../domain/samples.ts";
 import type {
@@ -26,8 +28,10 @@ import type {
   RubricDimension,
   Sample,
 } from "../domain/types.ts";
+import { trimText } from "../format.ts";
 import { validateEntry, videoProblem, type VideoFile } from "../domain/entry-rules.ts";
-import { createMemoryTakes, type TakeFileInfo, type TakeStore } from "../capture/device-takes.ts";
+import { createMemoryTakes, type DeviceTake, type TakeFileInfo, type TakeStore } from "../capture/device-takes.ts";
+import type { TrimRequest } from "../capture/trim.ts";
 import type { StateCounts } from "../studio/selectors.ts";
 import { createSeed, type Db } from "./seed.ts";
 
@@ -64,6 +68,13 @@ export interface NewSampleInput {
   quality: Sample["quality"];
 }
 
+/** Un cambio en la vida de una toma, ya en texto. */
+export interface SampleEvent {
+  id: string;
+  at: string;
+  text: string;
+}
+
 export interface DataSource {
   getState(): State;
   subscribe(listener: () => void): () => void;
@@ -85,7 +96,12 @@ export interface DataSource {
   /** Archivo `.lsm.json.gz` de una toma grabada. */
   readTake(sampleId: string): Promise<Result<Uint8Array>>;
   submitSample(sampleId: string): Promise<Result<Sample>>;
-  trimSample(sampleId: string, startMs: number, endMs: number): Result<Sample>;
+  /** Crea otra toma con ese tramo, en borrador; la original no cambia. Devuelve la nueva. */
+  trimSample(sampleId: string, startMs: number, endMs: number): Promise<Result<Sample>>;
+  /** Saca de los próximos paquetes una toma que el autor ya había validado. */
+  retireSample(sampleId: string): Promise<Result<null>>;
+  /** Cambios de la toma, del más viejo al más nuevo. */
+  sampleHistory(sampleId: string): Promise<Result<SampleEvent[]>>;
   discardSample(sampleId: string): Promise<Result<null>>;
   review(sampleId: string, scores: Record<RubricDimension, number>, decision: Decision, comment: string): Result<Sample>;
   arbitrate(sampleId: string, decision: Decision): Result<Sample>;
@@ -111,7 +127,7 @@ export const takePath = (signerId: string, sampleId: string) => `samples/${signe
 /** IndexedDB no pudo guardar: casi siempre es falta de espacio. */
 export function deviceFailure(err: unknown): Result<never> {
   console.error("No se pudo guardar la toma", err);
-  return { ok: false, error: "No se pudo guardar la toma en este equipo. Revisa que haya espacio en el disco y vuelve a grabar." };
+  return { ok: false, error: "No se pudo guardar la toma en este equipo. Revisa que haya espacio en el disco y vuelve a intentarlo." };
 }
 
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
@@ -139,6 +155,24 @@ function load(storage: KeyValueStorage | undefined): State {
     storage.removeItem(STORAGE_KEY);
   }
   return fresh();
+}
+
+/** Corta el archivo y guarda el recorte en este equipo. */
+export async function makeTrim(sample: Sample, bytes: Uint8Array, request: TrimRequest, takes: TakeStore): Promise<Result<DeviceTake>> {
+  let take: DeviceTake;
+  try {
+    const { trimTake } = await import("../capture/trim.ts");
+    take = await trimTake(sample, bytes, request);
+  } catch (err) {
+    console.error("No se pudo recortar la toma", err);
+    return { ok: false, error: "No se pudo recortar la toma. Prueba con un tramo un poco más largo." };
+  }
+  try {
+    await takes.put(take);
+  } catch (err) {
+    return deviceFailure(err);
+  }
+  return { ok: true, value: take };
 }
 
 /** Identificador corto y legible; no necesita ser criptográfico. */
@@ -302,27 +336,53 @@ export function createMockSource(storage?: KeyValueStorage, now: () => Date = ()
       return ok(findSample(sampleId) as Sample);
     },
 
-    trimSample(sampleId, startMs, endMs) {
+    async trimSample(sampleId, startMs, endMs) {
       const sample = findSample(sampleId);
       if (!sample) return fail("No existe la toma.");
-      if (sample.file) return fail("El recorte de tomas grabadas llega con la Historia 1.5.");
-      if (sample.state !== "borrador") return fail("Solo se recortan tomas en borrador.");
-      if (!(startMs >= 0 && endMs <= sample.quality.durationMs && endMs - startMs >= 400))
-        return fail("El recorte debe durar al menos 0.4 s y quedar dentro de la toma.");
-      // La toma recortada es un archivo nuevo: cambia la ruta y el hash.
-      const path = sample.path.replace(/(\.v\d+)?\.lsm\.json\.gz$/, `.v${Date.now() % 100000}.lsm.json.gz`);
-      mutate(
-        setSample(sampleId, {
-          trim: { startMs, endMs },
+      if (sample.signerId !== state.session.userId) return fail("Solo quien grabó la toma puede recortarla.");
+      const problem = trimProblem(sample, startMs, endMs);
+      if (problem) return fail(problem);
+      const id = crypto.randomUUID();
+      const path = takePath(sample.signerId, id);
+      const createdAt = now().toISOString();
+      let trimmed: Sample;
+      if (sample.file) {
+        const take = await takes.get(sampleId).catch(() => undefined);
+        if (!take) return fail("El archivo de esta toma no está en este equipo.");
+        const result = await makeTrim(sample, take.file.bytes, { id, path, createdAt, startMs, endMs }, takes);
+        if (!result.ok) return result;
+        trimmed = result.value.sample;
+      } else {
+        // Toma de ejemplo: no hay archivo que cortar, solo su ficha.
+        trimmed = {
+          ...sample,
+          id,
           path,
+          createdAt,
+          state: "borrador",
           sha256: fakeSha(path),
           quality: { ...sample.quality, durationMs: endMs - startMs },
-        }),
-        "sample.trim",
-        sampleId,
-        `Recortó a ${((endMs - startMs) / 1000).toFixed(1)} s una toma de ${entryName(sample.entryId)}`,
-      );
-      return ok(findSample(sampleId) as Sample);
+          trim: { startMs, endMs },
+          derivedFrom: sampleId,
+        };
+      }
+      mutate((db) => db.samples.push(trimmed), "sample.trim", id, trimText(startMs, endMs));
+      return ok(trimmed);
+    },
+
+    async retireSample(sampleId) {
+      const sample = findSample(sampleId);
+      if (!sample) return fail("No existe la toma.");
+      if (sample.signerId !== state.session.userId) return fail("Solo quien grabó la toma puede retirarla.");
+      const result = retireSample(sample);
+      if (!result.ok) return result;
+      if (sample.file) await takes.delete(sampleId).catch((err: unknown) => console.error("No se pudo borrar la toma de este equipo", err));
+      mutate(setSample(sampleId, { state: result.value, ...(sample.file && { file: "falta" }) }), "sample.retire", sampleId, `Retiró una toma de ${entryName(sample.entryId)}`);
+      return ok(null);
+    },
+
+    async sampleHistory(sampleId) {
+      return ok(state.db.audit.filter((a) => a.entity === sampleId).map(({ id, at, detail }) => ({ id, at, text: detail })));
     },
 
     async discardSample(sampleId) {
