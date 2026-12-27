@@ -2,10 +2,11 @@
  * Motor de diálogo del simulador: una máquina de estados que no depende del
  * modelo (arquitectura, "Diálogos"). Un escenario nuevo es solo otro guion JSON.
  *
- * Flujo de cada turno: el instructor hace la pregunta en video → el estudiante
- * responde con señas → se muestra lo reconocido y la retroalimentación → siguiente.
+ * El mismo guion sirve para los dos papeles; solo cambia el orden de cada turno:
+ * - paciente: el personal pregunta en video → el estudiante contesta → resultado → siguiente.
+ * - personal: el estudiante hace la pregunta → resultado → el paciente contesta en video → siguiente.
  */
-import type { Dialog, DialogTurn } from "../domain/types.ts";
+import type { Dialog, DialogRole, DialogTurn } from "../domain/types.ts";
 
 export interface TurnResult {
   turnId: string;
@@ -17,10 +18,12 @@ export interface TurnResult {
   weakLayers: string[];
 }
 
-export type Phase = "instructor" | "respuesta" | "resultado" | "fin";
+/** "contraparte" es el video de la otra persona; "intento" es el turno del estudiante frente a la cámara. */
+export type Phase = "contraparte" | "intento" | "resultado" | "fin";
 
 export interface DialogState {
   dialogId: string;
+  role: DialogRole;
   turnId: string | null;
   phase: Phase;
   attempts: number;
@@ -29,22 +32,35 @@ export interface DialogState {
 
 export const MAX_ATTEMPTS = 3;
 
-export function startDialog(dialog: Dialog): DialogState {
-  return { dialogId: dialog.id, turnId: dialog.turns[0]?.id ?? null, phase: dialog.turns.length ? "instructor" : "fin", attempts: 0, results: [] };
+/** Cómo empieza cada turno: el personal siempre habla primero. */
+function openingPhase(role: DialogRole): Phase {
+  return role === "personal" ? "intento" : "contraparte";
+}
+
+export function startDialog(dialog: Dialog, role: DialogRole): DialogState {
+  const first = dialog.turns[0];
+  return { dialogId: dialog.id, role, turnId: first?.id ?? null, phase: first ? openingPhase(role) : "fin", attempts: 0, results: [] };
+}
+
+function nextTurn(dialog: Dialog, state: DialogState): DialogState {
+  const next = currentTurn(dialog, state)?.next ?? null;
+  if (!next) return { ...state, turnId: null, phase: "fin" };
+  return { ...state, turnId: next, phase: openingPhase(state.role), attempts: 0 };
 }
 
 export function currentTurn(dialog: Dialog, state: DialogState): DialogTurn | undefined {
   return dialog.turns.find((t) => t.id === state.turnId);
 }
 
-/** El instructor terminó la pregunta: toca responder. */
-export function instructorDone(state: DialogState): DialogState {
-  return state.phase === "instructor" ? { ...state, phase: "respuesta" } : state;
+/** Se vio el video de la otra persona: el paciente ahora contesta; el personal pasa a la siguiente pregunta. */
+export function counterpartDone(dialog: Dialog, state: DialogState): DialogState {
+  if (state.phase !== "contraparte") return state;
+  return state.role === "personal" ? nextTurn(dialog, state) : { ...state, phase: "intento" };
 }
 
 /** Llega un intento del estudiante. */
 export function submitAttempt(state: DialogState, attempt: Omit<TurnResult, "turnId" | "attempts">): DialogState {
-  if (state.phase !== "respuesta" || !state.turnId) return state;
+  if (state.phase !== "intento" || !state.turnId) return state;
   const attempts = state.attempts + 1;
   const result: TurnResult = { ...attempt, turnId: state.turnId, attempts };
   const results = [...state.results.filter((r) => r.turnId !== state.turnId), result];
@@ -58,14 +74,13 @@ export function canRetry(state: DialogState): boolean {
 }
 
 export function retry(state: DialogState): DialogState {
-  return canRetry(state) ? { ...state, phase: "respuesta" } : state;
+  return canRetry(state) ? { ...state, phase: "intento" } : state;
 }
 
+/** Deja atrás el resultado: el personal ve la respuesta del paciente; el paciente pasa al siguiente turno. */
 export function advance(dialog: Dialog, state: DialogState): DialogState {
   if (state.phase !== "resultado") return state;
-  const next = currentTurn(dialog, state)?.next ?? null;
-  if (!next) return { ...state, turnId: null, phase: "fin" };
-  return { ...state, turnId: next, phase: "instructor", attempts: 0 };
+  return state.role === "personal" ? { ...state, phase: "contraparte" } : nextTurn(dialog, state);
 }
 
 export interface DialogSummary {

@@ -69,7 +69,7 @@ El arrastre se modela como un **modificador "doble"**, no como 27 letras nuevas:
 
 ## Escenario del simulador (Historia 2.4)
 
-Primer contacto en urgencias de 4 turnos: frases 1, 2, 4 y 9. El estudiante deletrea su nombre, da su edad, señala dónde le duele y califica el dolor del 1 al 10. El nombre deletreado se muestra como texto y no se califica.
+Primer contacto en urgencias de 4 turnos: frases 1, 2, 4 y 9. El estudiante elige su papel. Como personal hace las cuatro preguntas y el paciente contesta en video (Ana, 34 años, el estómago, 7). Como paciente deletrea su nombre, da su edad, señala dónde le duele y califica el dolor del 1 al 10. El nombre deletreado se muestra como texto y no se califica.
 
 ## Tres frases para PC-04
 

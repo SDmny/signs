@@ -7,7 +7,7 @@ import { useAppState } from "@/lib/data/provider";
 import { useDeviceState } from "@/lib/device-store";
 import type { StudentProfile } from "@/lib/domain/types.ts";
 import { formatDate } from "@/lib/format.ts";
-import { NO_DOWNLOADS, NO_HISTORY, NO_PROFILE, PROFILE_LABEL, PROFILE_TEXT, STUDENT_KEY, type DialogRecord, type Downloads } from "@/lib/sim/student.ts";
+import { NO_DOWNLOADS, NO_HISTORY, NO_PROFILE, bestResult, recordRole, ROLE_LABEL, ROLES, PROFILE_LABEL, PROFILE_TEXT, STUDENT_KEY, type DialogRecord, type Downloads } from "@/lib/sim/student.ts";
 
 const PROFILES: StudentProfile[] = ["paramedico", "recepcion", "trabajo_social"];
 
@@ -68,7 +68,6 @@ export function StudentHome() {
             <h2 className="text-xl font-bold">Escenarios</h2>
             <ul className="mt-3 flex flex-col gap-3">
               {dialogs.map((d) => {
-                const best = history.filter((h) => h.dialogId === d.id).reduce((m, h) => Math.max(m, h.passed / h.total), 0);
                 const enabled = ready(d.packageId);
                 return (
                   <li key={d.id} className="rounded-xl bg-sky-50/60 p-4 ring-1 ring-sky-200">
@@ -76,7 +75,13 @@ export function StudentHome() {
                       <div className="max-w-md">
                         <p className="text-lg font-bold">{d.title}</p>
                         <p className="text-slate-700">{d.description}</p>
-                        <p className="mt-1 text-sm text-slate-600">{d.turns.length} turnos · {best ? `mejor resultado ${Math.round(best * 100)} %` : "sin intentos"}</p>
+                        <p className="mt-1 text-sm text-slate-600">{d.turns.length} turnos · eliges tu papel al empezar</p>
+                        <ul className="mt-1 text-sm text-slate-600">
+                          {ROLES.map((r) => {
+                            const best = bestResult(history, d.id, r);
+                            return <li key={r}>Como {ROLE_LABEL[r].toLowerCase()}: {best === null ? "sin intentos" : `mejor resultado ${Math.round(best * 100)} %`}</li>;
+                          })}
+                        </ul>
                       </div>
                       {enabled ? <LinkButton href={`/sim/dialogo/${d.id}`}>Empezar</LinkButton> : <Badge tone="amber">Descarga su paquete primero</Badge>}
                     </div>
@@ -129,7 +134,7 @@ export function StudentHome() {
               <ul className="mt-2 flex flex-col gap-1">
                 {[...history].reverse().slice(0, 5).map((h) => (
                   <li key={h.at} className="flex justify-between text-slate-700">
-                    <span>{db.dialogs.find((d) => d.id === h.dialogId)?.title}</span>
+                    <span>{db.dialogs.find((d) => d.id === h.dialogId)?.title} · {ROLE_LABEL[recordRole(h)].toLowerCase()}</span>
                     <span className="tabular-nums">{h.passed}/{h.total} · {formatDate(h.at)}</span>
                   </li>
                 ))}

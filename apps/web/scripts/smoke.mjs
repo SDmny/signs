@@ -1,7 +1,7 @@
 // Prueba de humo de la beta en Chromium sin pantalla, con cámara simulada.
 // Recorre los flujos principales como lo haría una persona: grabar como
 // Contribuidor, revisar como intérprete y persona sorda, arbitrar como Curador,
-// completar el diálogo de urgencias y calificar una tarjeta.
+// completar el diálogo de urgencias en los dos papeles y calificar una tarjeta.
 // Uso: pnpm build && pnpm smoke   (o `pnpm smoke:dev` con `pnpm dev` abierto en otra terminal)
 import { startHarness } from "./harness.mjs";
 
@@ -76,14 +76,26 @@ try {
   await page.getByRole("button", { name: /Paramédico/ }).click();
   await page.getByRole("button", { name: "Descargar para usar sin conexión" }).first().click();
   await page.getByRole("link", { name: "Empezar" }).click({ timeout: 10_000 });
+  // Primero como personal (pregunta y ve la respuesta del paciente), luego como paciente.
+  await page.getByRole("button", { name: /^Personal/ }).click();
+  for (let turn = 1; turn <= 4; turn++) {
+    await page.getByRole("button", { name: "Hacer la seña" }).click();
+    await page.getByText("Entendí", { exact: true }).waitFor({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Ver respuesta del paciente" }).click();
+    await page.getByRole("button", { name: turn < 4 ? "Siguiente pregunta" : "Ver resumen" }).click();
+  }
+  await page.getByRole("heading", { name: /Resumen/ }).waitFor();
+  ok("El estudiante completó el diálogo como personal");
+
+  await page.getByRole("button", { name: "Probar como paciente" }).click();
   for (let turn = 1; turn <= 4; turn++) {
     await page.getByRole("button", { name: "Ya entendí" }).click();
     await page.getByRole("button", { name: "Hacer la seña" }).click();
-    await page.getByText("Entendí").waitFor({ timeout: 15_000 });
+    await page.getByText("Entendí", { exact: true }).waitFor({ timeout: 15_000 });
     await page.getByRole("button", { name: turn < 4 ? "Siguiente turno" : "Ver resumen" }).click();
   }
   await page.getByRole("heading", { name: /Resumen/ }).waitFor();
-  ok("El estudiante completó el diálogo de urgencias");
+  ok("El estudiante completó el diálogo como paciente");
 
   // 4. Vocabulario: responder y calificar una tarjeta de reconocimiento.
   await go("/vocab/pkg_urgencias");

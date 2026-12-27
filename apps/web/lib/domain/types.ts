@@ -170,17 +170,22 @@ export interface AuditEvent {
 
 export type StudentProfile = "paramedico" | "recepcion" | "trabajo_social";
 
-/** Turno de un diálogo del simulador. */
+/** Papel que practica el estudiante: el personal pregunta, el paciente contesta. */
+export type DialogRole = "personal" | "paciente";
+
+/** Turno de un diálogo del simulador: una pregunta del personal y la respuesta del paciente. */
 export interface DialogTurn {
   id: string;
-  /** Frase que el instructor seña (entrada del catálogo). */
+  /** Pregunta del personal (entrada del catálogo). La seña el instructor o, si practica el papel de personal, el estudiante. */
   promptEntryId: string;
-  /** Lo que el instructor "dice" en subtítulo. */
+  /** La pregunta en español, como subtítulo. */
   subtitle: string;
-  /** Qué se acepta como respuesta. */
+  /** Qué se acepta como respuesta cuando el estudiante es el paciente. */
   answer: AnswerType | { entries: string[] };
-  /** Indicación corta para el estudiante. */
+  /** Indicación corta para contestar como paciente. */
   hint: string;
+  /** Lo que contesta el paciente en video cuando el estudiante es el personal: señas del catálogo, en orden. */
+  reply: { subtitle: string; signIds: string[] };
   next: string | null;
 }
 

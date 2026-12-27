@@ -1,4 +1,4 @@
-import type { StudentProfile } from "../domain/types.ts";
+import type { DialogRole, StudentProfile } from "../domain/types.ts";
 
 export const STUDENT_KEY = {
   profile: "lsm-estudiante-perfil",
@@ -19,8 +19,23 @@ export const PROFILE_TEXT: Record<StudentProfile, string> = {
   trabajo_social: "Entrevista y seguimiento: cómo se siente, desde cuándo, con quién vive.",
 };
 
+export const ROLES: readonly DialogRole[] = ["personal", "paciente"];
+
+export const ROLE_LABEL: Record<DialogRole, string> = { personal: "Personal", paciente: "Paciente" };
+
+export const ROLE_TEXT: Record<DialogRole, string> = {
+  personal: "Tú haces las preguntas en LSM y el paciente te contesta en video.",
+  paciente: "El personal te pregunta en video y tú contestas en LSM.",
+};
+
+export function otherRole(role: DialogRole): DialogRole {
+  return role === "personal" ? "paciente" : "personal";
+}
+
 export interface DialogRecord {
   dialogId: string;
+  /** Los registros anteriores a los dos papeles no lo traen: eran de paciente. */
+  role?: DialogRole;
   at: string;
   passed: number;
   total: number;
@@ -32,3 +47,13 @@ export type Downloads = Record<string, string>;
 export const NO_PROFILE: StudentProfile | null = null;
 export const NO_DOWNLOADS: Downloads = {};
 export const NO_HISTORY: DialogRecord[] = [];
+
+export function recordRole(record: DialogRecord): DialogRole {
+  return record.role ?? "paciente";
+}
+
+/** Mejor resultado (0 a 1) de un diálogo en un papel; null si no se ha intentado. */
+export function bestResult(history: readonly DialogRecord[], dialogId: string, role: DialogRole): number | null {
+  const scores = history.filter((h) => h.dialogId === dialogId && recordRole(h) === role).map((h) => h.passed / h.total);
+  return scores.length ? Math.max(...scores) : null;
+}
