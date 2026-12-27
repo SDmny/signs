@@ -133,6 +133,13 @@ test("la cámara lenta bloquea; la detección lenta solo se informa", () => {
   assert.ok((slowDetection.detectionFps ?? 9) < 6);
 });
 
+test("con una detección por segundo los indicadores igual se deciden, pero no con detecciones viejas", () => {
+  const w = simulate({ detectionFps: 1 }); // de 0 a 1 s
+  assert.equal(w.evaluate(1900).ready, true);
+  assert.equal(w.evaluate(1900).detectionFps, 1);
+  assert.equal(w.evaluate(3500).checks.face, null);
+});
+
 test("sin datos los indicadores están pendientes, y si la cámara se congela se ponen en rojo", () => {
   const w = new PrecheckWindow();
   const empty = w.evaluate(0);

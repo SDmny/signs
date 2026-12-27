@@ -7,6 +7,8 @@ import { useEffect, useRef, useState } from "react";
 const PUBLISH_MS = 250;
 /** Al grabar solo se busca el momento en que bajan las manos: 5 veces por segundo alcanza y casi no le quita tiempo a la cámara. */
 const POSE_MS = 200;
+/** En un equipo lento, entre una pose y otra se descansa varias veces lo que tardó: primero está grabar sin perder cuadros. */
+const POSE_REST = 4;
 
 export type DetectionStatus = "off" | "loading" | "on" | "error";
 
@@ -137,18 +139,21 @@ export function useLiveDetection({ videoRef, canvasRef, enabled, recording, onFr
     const engine = engineRef.current;
     const video = videoRef.current;
     if (status !== "on" || !recording || !engine || !video) return;
-    const timer = window.setInterval(() => {
+    let timer = 0;
+    const look = () => {
       if (engineRef.current !== engine || video.videoWidth === 0) return;
+      const at = performance.now();
       try {
-        const at = performance.now();
         callbacks.current.onPose?.(engine.detectPose(video, at), at);
       } catch (err) {
         // La toma sigue: termina con el botón o a los 6 s.
         console.error("MediaPipe falló al buscar la pose", err);
-        window.clearInterval(timer);
+        return;
       }
-    }, POSE_MS);
-    return () => window.clearInterval(timer);
+      timer = window.setTimeout(look, Math.max(POSE_MS, POSE_REST * (performance.now() - at)));
+    };
+    timer = window.setTimeout(look, POSE_MS);
+    return () => window.clearTimeout(timer);
   }, [status, recording, videoRef]);
 
   return { status, precheck };

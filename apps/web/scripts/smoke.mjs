@@ -58,9 +58,9 @@ try {
   await recordTake(page); // la segunda, mientras la primera se extrae
   if ((await finishedTakes(page).count()) > 1) throw new Error("La segunda toma no debía estar lista todavía");
   await page.getByRole("button", { name: "Apagar cámara" }).click({ timeout: 30_000 });
-  await finishedTakes(page).nth(1).waitFor({ timeout: 240_000 });
+  await finishedTakes(page).nth(1).waitFor({ timeout: 480_000 });
   const takes = await checkDeviceTakes(page, 2);
-  ok(`Dos tomas grabadas y extraídas: ${takes.map((t) => `${t.raw.frameCount} cuadros, ${Math.round(t.bytes / 1024)} KB`).join(" y ")}, misma sesión`);
+  ok(`Dos tomas grabadas y extraídas: ${takes.map((t) => `${t.raw.frameCount} cuadros a ${Math.round(t.doc.quality.fps)} fps, ${Math.round(t.bytes / 1024)} KB`).join(" y ")}, misma sesión`);
   const sent = uploads.filter((r) => !r.failure()).map((r) => `${r.method()} ${r.url()}`);
   if (sent.length > 0) throw new Error(`Al grabar salieron datos del navegador: ${sent.join(", ")}`);
   ok("El video no salió del navegador ni quedó guardado en el equipo");

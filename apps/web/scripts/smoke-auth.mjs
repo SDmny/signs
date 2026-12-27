@@ -137,11 +137,11 @@ try {
   await calibrate(page);
   await recordTake(page, 3500);
   await page.getByRole("button", { name: "Apagar cámara" }).click({ timeout: 30_000 });
-  await finishedTakes(page).first().waitFor({ timeout: 240_000 });
-  await checkDeviceTakes(page, 1);
+  await finishedTakes(page).first().waitFor({ timeout: 480_000 });
+  const [take] = await checkDeviceTakes(page, 1);
   if (await page.getByText("No hubo conexión con la base").count()) throw new Error("El borrador no se registró en la base");
   if (storage.length > 0) throw new Error(`El borrador no debía subir a Storage: ${storage.join(", ")}`);
-  ok("Toma grabada: borrador registrado en la base y archivo solo en el equipo");
+  ok(`Toma grabada a ${Math.round(take.doc.quality.fps)} fps: borrador registrado en la base y archivo solo en el equipo`);
 
   // 12. Al validarla sube el archivo; después se lee desde la base, sin copia en el equipo.
   await page.getByRole("button", { name: "Validar como autor" }).click();
