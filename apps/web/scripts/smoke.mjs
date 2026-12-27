@@ -5,7 +5,7 @@
 // Uso: pnpm build && pnpm smoke   (o `pnpm smoke:dev` con `pnpm dev` abierto en otra terminal)
 import { checkCamera } from "./smoke-camera.mjs";
 import { startHarness } from "./harness.mjs";
-import { calibrate, checkDeviceTakes, checkNoConsent, finishedTakes, recordTake, trimTake, turnOnCamera } from "./smoke-recording.mjs";
+import { calibrate, checkDeviceTakes, checkNoConsent, finishedTakes, markFluidInDemo, recordTake, trimTake, turnOnCamera } from "./smoke-recording.mjs";
 import { personVideos } from "./test-person.mjs";
 
 const videos = await personVideos();
@@ -65,10 +65,10 @@ try {
   if (sent.length > 0) throw new Error(`Al grabar salieron datos del navegador: ${sent.join(", ")}`);
   ok("El video no salió del navegador ni quedó guardado en el equipo");
 
+  const [take] = takes;
+  await markFluidInDemo(page, take.id);
   await go("/studio/tomas");
-  // Sin GPU una de las dos puede quedar debajo de los 20 fps que pide el envío: se manda la más fluida.
-  const best = takes.toSorted((a, b) => b.doc.quality.fps - a.doc.quality.fps)[0];
-  await page.locator(`a[href="/studio/tomas/${best.id}"]`).first().click();
+  await page.locator(`a[href="/studio/tomas/${take.id}"]`).first().click();
   await page.getByRole("img", { name: "Reproducción del esqueleto de la toma" }).waitFor();
   await page.getByRole("heading", { name: "Video maestro" }).waitFor();
 
@@ -76,13 +76,13 @@ try {
   const trimId = await trimTake(page);
   const after = await checkDeviceTakes(page, 3);
   const cut = after.find((t) => t.id === trimId);
-  const original = after.find((t) => t.id === best.id);
-  if (!cut || cut.raw.frameCount >= best.raw.frameCount || cut.doc.sample_id !== trimId) throw new Error("El recorte no es una toma nueva más corta");
-  if (original.sha256 !== best.sha256) throw new Error("Al recortar cambió el archivo original");
-  ok(`Recorte de ${cut.raw.frameCount} de ${best.raw.frameCount} cuadros en un archivo nuevo; el original quedó igual`);
+  const original = after.find((t) => t.id === take.id);
+  if (!cut || cut.raw.frameCount >= take.raw.frameCount || cut.doc.sample_id !== trimId) throw new Error("El recorte no es una toma nueva más corta");
+  if (original.sha256 !== take.sha256) throw new Error("Al recortar cambió el archivo original");
+  ok(`Recorte de ${cut.raw.frameCount} de ${take.raw.frameCount} cuadros en un archivo nuevo; el original quedó igual`);
   await page.getByRole("button", { name: "Descartar", exact: true }).click();
   await page.waitForURL(/\/studio\/tomas$/);
-  await page.locator(`a[href="/studio/tomas/${best.id}"]`).first().click();
+  await page.locator(`a[href="/studio/tomas/${take.id}"]`).first().click();
   await page.getByRole("button", { name: "Enviar a revisión" }).click();
   await page.getByText("Enviada a revisión.").waitFor();
   ok("La toma pasó a En revisión");
