@@ -133,7 +133,8 @@ La base guarda metadatos, estados y relaciones; los landmarks y videos viven en 
 - `submit_sample(sample_id)`: Borrador a En revisión; exige consentimiento vigente, el archivo en Storage y calidad mínima (20 fps; rostro y mano dominante en 80 % de los cuadros). Las tomas `beta` van a `validado_autor` con `author_validate_sample`.
 - `review_sample(sample_id, scores, decision, comment)`: guarda la revisión; impide revisar tomas propias; con una aprobación de cada tipo pasa a Validado, con un rechazo a Rechazado, con decisiones opuestas a Arbitraje.
 - `arbitrate_sample(sample_id, decision)`: solo `curator`.
-- `publish_package_version(package_id, version, notes)`: solo `curator` o `admin`; toma las muestras elegibles, escribe el manifiesto y congela la versión.
+- `publish_package_version(package_slug, version, notes)`: solo `curator` o `admin`, nunca una cuenta demo; toma las muestras elegibles, escribe el manifiesto y congela la versión. En la beta entran las `validado_autor` con procedencia `beta` y consentimiento vigente; si entra un recorte, su original no. La base guarda el texto exacto del manifiesto con su sha256 y la app lo sube a `packages/{paquete}/{versión}.json`; si la subida se corta, se repite sin publicar de nuevo. Los archivos publicados no se reemplazan ni se borran de Storage.
+- `package_catalog()`: contenido de `packages/catalog.json`, con la última versión no obsoleta de cada paquete.
 - `revoke_consent(consent_id)`: marca la revocación y pasa a Retirado todas las tomas ligadas.
 
 Cada función escribe en `audit_log` dentro de la misma transacción.
@@ -264,7 +265,7 @@ En el Simulador y el vocabulario los pasos 7 y 8 se sustituyen por la normalizac
 
 El entrenamiento parte siempre de una versión publicada de paquete y produce un artefacto de modelo con su propia versión; nunca se entrena con tomas sueltas de la base.
 
-1. **Descarga.** `ml/` lee el manifiesto de la versión, baja las tomas y verifica cada sha256.
+1. **Descarga.** `python -m lsm_ml.export` lee el manifiesto de la versión, baja las tomas con la cuenta de quien lo corre, verifica cada sha256 y escribe un JSON por toma, `X.npy`, `y.npy` y las particiones por señante y por sesión.
 2. **Normalización v1.** La misma de la Fase 1: origen en el punto medio de los hombros y escala por ancho de hombros; manos además en marco local (muñeca, escala muñeca a nudillo medio).
 3. **Rasgos por cuadro (****`feature_version`**** f1).** Pose de cintura arriba (25 puntos × 3 = 75), ambas manos en marco del cuerpo (126) y en marco local (126), 52 _blendshapes_ y 2 máscaras de mano: 381 valores. Del rostro se usan los _blendshapes_ y no los 478 puntos, que pesan mucho y dicen poco más para la gramática.
 4. **Remuestreo.** Cada toma se lleva a 64 cuadros por interpolación lineal. La normalización usa `capture.device` para la relación de aspecto.

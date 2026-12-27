@@ -170,8 +170,24 @@ export function samplesToRetire(samples: readonly Sample[], consentId: string): 
 /** Tomas que pueden entrar a un paquete: nunca demo, y según si el paquete es beta o real. */
 export function eligibleForPackage(sample: Sample, kind: "beta" | "real"): boolean {
   if (sample.provenance === "demo") return false;
-  if (kind === "beta") return sample.state === "validado_autor" || sample.state === "validado";
+  if (kind === "beta") return sample.state === "validado_autor" && sample.provenance === "beta";
   return sample.state === "validado" && sample.provenance === "real";
+}
+
+/**
+ * Tomas que entrarían a la siguiente versión beta (la base decide con la misma regla en `beta_package_samples`).
+ * Si un recorte entra, la toma de la que salió no: sería la misma seña dos veces.
+ */
+export function samplesForPackage(samples: readonly Sample[], consents: readonly Consent[], entryIds: ReadonlySet<string>): Sample[] {
+  const candidates = samples.filter(
+    (s) => entryIds.has(s.entryId) && eligibleForPackage(s, "beta") && consentIsValid(consents.find((c) => c.id === s.consentId)),
+  );
+  const parents = new Map(samples.map((s) => [s.id, s.derivedFrom]));
+  const trimmed = new Set<string>();
+  for (const { derivedFrom } of candidates) {
+    for (let id = derivedFrom; id && !trimmed.has(id); id = parents.get(id)) trimmed.add(id);
+  }
+  return candidates.filter((s) => !trimmed.has(s.id));
 }
 
 /** Siguiente versión semver beta: 0.1.0-beta → 0.1.1-beta, o 0.0.1-beta si no hay. */

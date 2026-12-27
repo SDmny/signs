@@ -276,3 +276,6 @@ spikes/pc-06-deletreo/data/
 
 # App web: WebAssembly y modelos de MediaPipe (los prepara `pnpm dev` o `pnpm build`)
 apps/web/public/mediapipe/
+
+# Tomas exportadas para entrenar (python -m lsm_ml.export): nunca se suben al repositorio
+ml/datos/

@@ -7,6 +7,7 @@ import {
   nextBetaVersion,
   qualityProblems,
   reviewSample,
+  samplesForPackage,
   samplesToRetire,
   retireSample,
   submitSample,
@@ -117,6 +118,22 @@ test("revocar y paquetes", () => {
   assert.equal(eligibleForPackage(sample({ provenance: "beta", state: "validado_autor" }), "real"), false);
   assert.equal(eligibleForPackage(sample({ provenance: "real", state: "validado" }), "real"), true);
   assert.equal(eligibleForPackage(sample({ provenance: "beta", state: "borrador" }), "beta"), false);
+});
+
+test("tomas de un paquete: solo beta validadas, con consentimiento y sin la original de un recorte", () => {
+  const beta = (id: string, over: Partial<Sample> = {}) => sample({ id, provenance: "beta", state: "validado_autor", ...over });
+  const list = [
+    beta("a"),
+    beta("otra-entrada", { entryId: "e2" }),
+    beta("sin-consentimiento", { consentId: "c2" }),
+    sample({ id: "demo", state: "validado_autor" }),
+    beta("c1"),
+    beta("c2", { derivedFrom: "c1", state: "rechazado" }), // un recorte descartado, recortado otra vez
+    beta("c3", { derivedFrom: "c2" }),
+    beta("d1"),
+    beta("d2", { derivedFrom: "d1", state: "borrador" }), // el recorte aún no se valida: vale la original
+  ];
+  assert.deepEqual(samplesForPackage(list, [consent], new Set(["e1"])).map((s) => s.id), ["a", "c3", "d1"]);
 });
 
 test("versiones beta", () => {

@@ -62,8 +62,16 @@ test("grabar, recortar, enviar y publicar como autor beta", async () => {
   assert.equal((await src.trimSample(example.id, 0, 100)).ok, false);
   const sent = await src.submitSample(added.value.id);
   assert.ok(sent.ok && sent.value.state === "validado_autor");
-  const pub = src.publishVersion("pkg_urgencias", "minor", "Primera");
+  const pub = await src.publishVersion("pkg_urgencias", "minor", "Primera");
   assert.deepEqual(pub, { ok: true, value: "0.1.0-beta" });
+  await src.loadVersions();
+  assert.ok((await src.uploadVersions()).ok);
+  const version = src.getState().db.packageVersions.at(-1);
+  assert.ok(version);
+  assert.ok(version.sampleIds.includes(added.value.id));
+  const manifest = await src.versionManifest(version.id);
+  assert.ok(manifest.ok && JSON.parse(manifest.value).package.version === "0.1.0-beta");
+  assert.equal((await src.versionManifest("no-existe")).ok, false);
   const log = src.getState().db.audit.map((a) => a.action);
   assert.ok(log.includes("sample.trim") && log.includes("package.publish"));
 });
@@ -95,7 +103,7 @@ test("permisos de la fuente simulada", async () => {
   const src = createMockSource(undefined, fixedNow);
   src.signInAs("u_estudiante");
   assert.equal((await record(src, "phr_urg_001")).ok, false);
-  assert.equal(src.publishVersion("pkg_urgencias", "patch", "").ok, false);
+  assert.equal((await src.publishVersion("pkg_urgencias", "patch", "")).ok, false);
   assert.equal(src.invite({ displayName: "X", email: "x@y.z", role: "student", signerProfile: "aprendiz" }).ok, false);
   const entry = src.getState().db.entries[0];
   assert.equal((await src.saveEntry(entry)).ok, false);

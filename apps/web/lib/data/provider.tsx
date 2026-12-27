@@ -10,6 +10,7 @@ import { createMockSource, type DataSource, type State } from "./mock-source.ts"
 import type { Profile } from "../domain/types.ts";
 import { getBrowserClient } from "../supabase/browser";
 import { createCatalogGateway } from "../supabase/catalog-gateway.ts";
+import { createPackagesGateway } from "../supabase/packages-gateway.ts";
 import { createSamplesGateway } from "../supabase/samples-gateway.ts";
 import { createTakeStore } from "../capture/device-takes.ts";
 import { supabaseConfig } from "../supabase/config";
@@ -27,7 +28,7 @@ function createBrowserSource(): DataSource {
   const takes = createTakeStore(window.indexedDB);
   const base = createMockSource(window.localStorage, undefined, takes);
   const client = getBrowserClient();
-  return client ? createConnectedSource(base, createCatalogGateway(client), createSamplesGateway(client), takes) : base;
+  return client ? createConnectedSource(base, createCatalogGateway(client), createSamplesGateway(client), takes, createPackagesGateway(client)) : base;
 }
 
 export function DataProvider({ children }: { children: ReactNode }) {

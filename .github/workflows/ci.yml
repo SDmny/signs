@@ -136,6 +136,11 @@ jobs:
       - name: Instalar el monorepo (incluye la CLI de Supabase, versión fija)
         run: pnpm install --frozen-lockfile
 
+      # Linux reparte los puertos 32768 a 60999 a conexiones salientes; si una toma uno de los de Supabase,
+      # el contenedor no arranca ("address already in use"). Reservarlos lo evita.
+      - name: Reservar los puertos de Supabase
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+
       - name: Levantar Supabase local y aplicar migraciones y semilla
         run: pnpm db:start
 
@@ -155,8 +160,22 @@ jobs:
       - name: Instalar Chromium para Playwright
         run: pnpm --filter @signs/web exec playwright install --with-deps chromium
 
-      - name: Prueba de humo de cuentas (invitación, rol, permiso de cámara)
-        run: pnpm --filter @signs/web smoke:auth
+      - name: Prueba de humo de cuentas, tomas y publicación de un paquete
+        run: |
+          export SMOKE_PASSWORD="prueba-$(openssl rand -hex 12)"
+          echo "LSM_PASSWORD=$SMOKE_PASSWORD" >> "$GITHUB_ENV"
+          pnpm --filter @signs/web smoke:auth
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Exportar con ml/ el paquete que publicó la prueba de humo
+        working-directory: ml
+        run: |
+          pip install -r requirements.txt
+          python -m lsm_ml.export --paquete urgencias-primer-contacto --version 0.0.1-beta --correo autor@beta.local
+          python -c "import numpy as np; x = np.load('datos/urgencias-primer-contacto/0.0.1-beta/phrase/X.npy'); print(x.shape); assert x.shape == (1, 64, 381)"
 
       - name: Apagar Supabase
         if: always()
@@ -319,6 +338,11 @@ jobs:
 
       - name: Instalar la CLI de Supabase (versión fija en package-lock.json)
         run: npm ci
+
+      # Linux reparte los puertos 32768 a 60999 a conexiones salientes; si una toma uno de los de Supabase,
+      # el contenedor no arranca ("address already in use"). Reservarlos lo evita.
+      - name: Reservar los puertos de Supabase
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
 
       - name: Levantar Supabase local y aplicar migraciones
         run: npm run start

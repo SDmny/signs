@@ -54,3 +54,6 @@ Verify: Se publica `0.0.1-beta` con 2 tomas; editarlo falla; el comando de expor
 ## Notes
 
 - Source conflict: El PRD (Historia 1.6, FR12) dice "descargar el paquete como NumPy" desde el Studio; aquí se propone que lo haga `ml/` (H-06). Si SD prefiere el botón en el Studio, se agrega una descarga del ZIP de JSON.
+- Decisión (2026-12-27): si un recorte está validado, entra el recorte y no la toma de la que salió, para no contar dos veces la misma seña. Si el recorte sigue en borrador o se descartó, entra la original.
+- Decisión (2026-12-27): la exportación la hace `ml/` (H-06) y las particiones van por señante y por sesión, porque la beta tiene un solo señante y se evalúa por sesión.
+- `catalog.json` todavía no lista el modelo vigente: lo agrega la Historia 2.1. Letras y números se exportan a partir de la 1.12.

@@ -8,8 +8,10 @@
 // Historia 1.2: el autor crea una frase con su rasgo no manual y su video maestro, y la ve en
 // el catálogo con 0 tomas; Historia 1.4: graba una toma, queda de borrador en el equipo y al
 // validarla su archivo llega a Storage. Historia 1.5: la recorta, valida el recorte, ve los dos
-// cambios en su historial y retira la original. Una cuenta demo de Curador lee el catálogo pero no lo edita.
+// cambios en su historial y retira la original. Historia 1.6: publica 0.0.1-beta
+// (la CI la exporta después con ml/). Una cuenta demo de Curador lee el catálogo pero no lo edita.
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { startHarness } from "./harness.mjs";
 import { calibrate, checkDeviceTakes, finishedTakes, markFluidInDatabase, recordTake, trimTake, turnOnCamera } from "./smoke-recording.mjs";
 import { personVideos } from "./test-person.mjs";
@@ -178,7 +180,24 @@ try {
   await history.getByText(/Retirada por su autor/).waitFor();
   ok("La original quedó retirada y sin archivo en Storage");
 
-  // 15. El Curador demo lee el catálogo real, pero no lo edita.
+  // 15. Publica 0.0.1-beta: entra solo el recorte, y el manifiesto y el catálogo suben a Storage (Historia 1.6).
+  await page.goto(`${BASE}/studio/paquetes`);
+  const pack = page.getByRole("region", { name: "Urgencias y Primer Contacto" });
+  await pack.getByText("1 toma para publicar").waitFor();
+  const published = storage.length;
+  await pack.getByRole("button", { name: "Publicar 0.0.1-beta" }).click();
+  await page.getByText(/^Publicaste .* 0\.0\.1-beta\.$/).waitFor({ timeout: 30_000 });
+  if (await page.getByText("Falta subir archivos").count()) throw new Error("La publicación dejó archivos sin subir");
+  const uploads = storage.slice(published).flatMap((u) => u.split("/object/packages/")[1] ?? []); // sin contar los listados
+  if (uploads.join() !== "urgencias-primer-contacto/0.0.1-beta.json,catalog.json") throw new Error(`Subidas inesperadas al publicar: ${uploads.join(", ")}`);
+  await page.reload();
+  await pack.getByText("0.0.1-beta", { exact: true }).waitFor();
+  const [manifest] = await Promise.all([page.waitForEvent("download"), pack.getByRole("button", { name: "Descargar manifiesto" }).click()]);
+  const { samples } = JSON.parse(await readFile(await manifest.path(), "utf8"));
+  if (samples.length !== 1 || !/^[0-9a-f]{64}$/.test(samples[0].sha256)) throw new Error("El manifiesto no lista la toma con su sha256");
+  ok("El autor publicó 0.0.1-beta: manifiesto y catálogo en Storage, y la versión sigue ahí al recargar");
+
+  // 16. El Curador demo lee el catálogo real, pero no lo edita.
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await page.waitForURL(/\/ingresar/);
   await page.getByRole("button", { name: /Créala aquí/ }).click();
@@ -189,7 +208,7 @@ try {
   if (await page.getByRole("link", { name: "Nueva entrada" }).count()) throw new Error("La cuenta demo no debe editar el catálogo");
   ok("El Curador demo ve el catálogo sin botones para editarlo");
 
-  // 16. Una cuenta demo muestra su marca y su rol.
+  // 17. Una cuenta demo muestra su marca y su rol.
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
   await page.waitForURL(/\/ingresar/);
   await page.getByRole("button", { name: /Créala aquí/ }).click();

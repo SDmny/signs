@@ -56,8 +56,8 @@ insert into public.samples (id, variant_id, signer_id, consent_id, session_id, p
 insert into public.reviews (sample_id, reviewer_id, reviewer_kind, scores, decision)
   select '00000000-0000-0000-0000-0000000000a1', id, 'interprete', '{}', 'aprobar' from auth.users where email = 'curador@beta.test';
 insert into public.dialogs (package_id, student_profile, script) values (1, 'paramedico', '{}');
-insert into public.package_versions (id, package_id, version, schema_version, norm_version, manifest_path, manifest_sha256)
-  overriding system value values (1, 1, '0.0.1-beta', '1.1.0', 'v1', 'packages/x.json', repeat('c', 64));
+insert into public.package_versions (id, package_id, version, schema_version, norm_version, manifest_path, manifest_sha256, manifest)
+  overriding system value values (1, 1, '0.0.1-beta', '1.1.0', 'v1', 'packages/x.json', repeat('c', 64), '{}');
 insert into public.package_version_samples values (1, '00000000-0000-0000-0000-0000000000a1');
 insert into public.models (kind, version, package_version_id, norm_version, feature_version, path, manifest_sha256)
   values ('phrases', '0.1.0', 1, 'v1', 'f1', 'models/phrases/0.1.0/', repeat('d', 64));

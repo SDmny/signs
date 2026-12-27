@@ -34,7 +34,7 @@ packages/schema  esquema 1.1.0 de las tomas, paquetes y modelos (JSON Schema)
 packages/codec   leer y escribir .lsm.json.gz y validarlos contra el esquema
 packages/norm    normalización v1 y rasgos f1 (mismos números que ml/, comprobado con tomas doradas)
 packages/capture cámara, detección en vivo con MediaPipe, verificación previa y dibujo de landmarks
-ml/              Python: lectura de tomas y normalización (luego entrenamiento y ONNX)
+ml/              Python: lectura de tomas, normalización y exportación de paquetes (luego entrenamiento y ONNX)
 supabase/        migraciones, semilla y pruebas pgTAP de la base
 fixtures/golden  tomas doradas: el contrato entre TypeScript y Python
 spikes/          pruebas de concepto PC-01 a PC-06 (cada una con su npm, fuera del monorepo)
@@ -56,6 +56,17 @@ pnpm smoke:dev     # con `pnpm dev` abierto: recorre la beta en Chromium (así s
 ```
 
 Python (`ml/`): `pip install -r ml/requirements.txt` y luego `cd ml && python -m pytest`.
+
+### Exportar un paquete para entrenar
+
+Publica una versión en _Studio → Paquetes_. Luego, con las variables de Supabase en `apps/web/.env.local`:
+
+```bash
+cd ml
+python -m lsm_ml.export --paquete urgencias-primer-contacto --version 0.0.1-beta
+```
+
+Pide tu correo y contraseña del Studio, verifica el sha256 de cada toma y escribe JSON y NumPy en `ml/datos/`, que git ignora.
 
 ### Con Supabase local (cuentas, roles y permisos)
 
