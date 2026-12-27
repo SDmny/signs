@@ -29,7 +29,23 @@ export type Provenance = "beta" | "demo" | "real";
 export type EntryKind = "phrase" | "sign";
 
 /** Rasgo no manual que una frase exige (cejas, cabeza, boca). */
-export type NonManual = "pregunta_qu" | "pregunta_si_no" | "negacion" | "intensidad";
+export type NonManual =
+  | "pregunta_qu"
+  | "pregunta_si_no"
+  | "negacion"
+  | "intensidad"
+  | "inclinacion_cabeza"
+  | "inclinacion_torso"
+  | "mirada"
+  | "gesto_boca";
+
+/** Rasgo que se pide solo en una seña de la frase. */
+export interface SegmentTrait {
+  /** Posición de la seña en la glosa, desde 0. */
+  segment: number;
+  gloss: string;
+  type: NonManual;
+}
 
 export type AnswerType =
   | "deletreo"
@@ -72,7 +88,10 @@ export interface Entry {
   gloss: string;
   spanish: string;
   category: string;
+  /** Rasgos obligatorios en toda la frase. */
   nonManual: NonManual[];
+  /** Rasgos obligatorios solo en una seña. Ausente en datos guardados antes de la Historia 1.2. */
+  segmentTraits?: SegmentTrait[];
   answerType?: AnswerType;
   notes: string;
   /** Señas sueltas que componen la frase, en orden (entry_signs). */

@@ -1,10 +1,14 @@
 -- Historia 1.1 · Políticas base: solo admin hasta la Historia 1.7 (INV-5) y demo aislada.
+-- El catálogo (packages, entries, entry_signs, variants, reference/) se prueba en 03_catalogo.test.sql.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(34);
+select plan(29);
 
 delete from public.invitations;
 delete from auth.users;
+-- El catálogo de la migración de la 1.2 estorba aquí: esta prueba usa sus propias filas.
+delete from public.entry_signs;
+delete from public.entries;
 delete from public.packages;
 
 create function pg_temp.new_user(p_email text, p_role public.app_role, p_demo boolean default false) returns uuid
@@ -64,14 +68,10 @@ select is((select count(*)::int from pg_tables where schemaname = 'public' and n
 select is((select count(*)::int from pg_tables where schemaname = 'public'), 16,
   '15 tablas de la arquitectura más invitations');
 
--- 2. Un curator (o cualquier rol que no es admin) ve 0 filas ----------------------------
+-- 2. Un curator ve 0 filas de lo que abre la 1.7 (el catálogo se abrió en la 1.2: ver 03_catalogo) --
 select pg_temp.login('curador@beta.test');
 set local role authenticated;
 select is((select count(*)::int from public.consents), 0, 'curator: consents, 0 filas');
-select is((select count(*)::int from public.packages), 0, 'curator: packages, 0 filas');
-select is((select count(*)::int from public.entries), 0, 'curator: entries, 0 filas');
-select is((select count(*)::int from public.entry_signs), 0, 'curator: entry_signs, 0 filas');
-select is((select count(*)::int from public.variants), 0, 'curator: variants, 0 filas');
 select is((select count(*)::int from public.samples), 0, 'curator: samples, 0 filas');
 select is((select count(*)::int from public.reviews), 0, 'curator: reviews, 0 filas');
 select is((select count(*)::int from public.dialogs), 0, 'curator: dialogs, 0 filas');
@@ -79,8 +79,6 @@ select is((select count(*)::int from public.package_versions), 0, 'curator: pack
 select is((select count(*)::int from public.package_version_samples), 0, 'curator: package_version_samples, 0 filas');
 select is((select count(*)::int from public.models), 0, 'curator: models, 0 filas');
 select is((select count(*)::int from public.audit_log), 0, 'curator: audit_log, 0 filas');
-select throws_ok($$ insert into public.entries (id, kind, package_id, gloss, spanish) values ('x', 'sign', 1, 'X', 'x') $$,
-  '42501', null, 'curator no edita el catálogo todavía (llega en la 1.2 y la 1.7)');
 reset role;
 
 -- 3. El admin ve todo ------------------------------------------------------------------

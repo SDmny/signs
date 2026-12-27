@@ -1,114 +1,98 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { SkeletonPlayer } from "@/components/skeleton/skeleton-player";
-import { Badge, Button, Card, EmptyState, LinkButton, Notice, PageHeader, SampleNote } from "@/components/ui/primitives";
+import { useState, type ReactNode } from "react";
+import { Badge, Button, Card, EmptyState, LinkButton, Notice, PageHeader, ProgressBar } from "@/components/ui/primitives";
 import { ProvenanceBadge, StateBadge } from "@/components/ui/state-badge";
-import { useAppState, useMe, useSource } from "@/lib/data/provider";
+import { useCanEditCatalog } from "@/lib/auth/account-provider";
+import { useAppState, useMe } from "@/lib/data/provider";
+import { NON_MANUAL_LABEL, segmentsOf } from "@/lib/domain/non-manual.ts";
 import { can } from "@/lib/domain/permissions.ts";
-import { framesForEntry } from "@/lib/skeleton/for-entry.ts";
-import { countByState } from "@/lib/studio/selectors.ts";
 import { STATE_LABEL } from "@/lib/domain/samples.ts";
-import type { SampleState } from "@/lib/domain/types.ts";
-import { NON_MANUAL_LABEL } from "./catalog";
-import { ANSWER_LABEL, EntryForm } from "./entry-form";
+import type { Entry, SampleState } from "@/lib/domain/types.ts";
 import { formatDate } from "@/lib/format.ts";
+import { catalogRows } from "@/lib/studio/catalog.ts";
+import { countByState, coverage } from "@/lib/studio/selectors.ts";
+import { EntryStatusBadge } from "./catalog";
+import { CatalogGate } from "./catalog-gate";
+import { ANSWER_LABEL, EntryForm } from "./entry-form";
+import { MasterVideo } from "./master-video";
 
 export function EntryDetail({ id }: { id: string }) {
-  const { db } = useAppState();
+  return (
+    <CatalogGate>
+      <Detail id={id} />
+    </CatalogGate>
+  );
+}
+
+function Detail({ id }: { id: string }) {
+  const { db, catalog } = useAppState();
   const me = useMe();
-  const source = useSource();
+  const canEdit = useCanEditCatalog();
   const [editing, setEditing] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
   const entry = db.entries.find((e) => e.id === id);
   if (!entry) return <EmptyState title="No encontramos esa entrada"><Link className="text-teal-800 underline" href="/studio">Volver al catálogo</Link></EmptyState>;
 
+  const realCounts = catalog.status === "ready" && catalog.origin === "supabase" ? catalog.counts : undefined;
   const variants = db.variants.filter((v) => v.entryId === id);
-  const master = variants[0]?.masterVideo;
-  const visible = db.samples.filter((s) => s.entryId === id && (can(me.role, "sample.view_others") || s.signerId === me.id));
-  const counts = countByState(visible);
+  // Con Supabase todavía no hay lista de tomas (Historia 1.4): solo sus conteos.
+  const visible = realCounts ? [] : db.samples.filter((s) => s.entryId === id && (can(me.role, "sample.view_others") || s.signerId === me.id));
+  const counts = realCounts ? (realCounts[id] ?? countByState([])) : countByState(visible);
+  const states = (Object.keys(counts) as SampleState[]).filter((k) => counts[k] > 0);
+  const [row] = catalogRows(coverage({ ...db, entries: [entry] }, undefined, realCounts), variants);
   const pkg = db.packages.find((p) => p.id === entry.packageId);
   const parts = entry.signIds.map((sid) => db.entries.find((e) => e.id === sid)).filter((e) => !!e);
   const usedIn = db.entries.filter((e) => e.signIds.includes(id));
-  const canEdit = can(me.role, "catalog.edit");
 
   return (
     <>
       <nav aria-label="Ruta" className="mb-2 text-sm text-slate-600">
-        <Link href="/studio" className="underline">Catálogo</Link> / {pkg?.name}
+        <Link href="/studio" className="underline">Catálogo</Link> / {pkg?.name} / {entry.category}
       </nav>
       <PageHeader
         title={entry.spanish}
-        description={<span className="font-mono text-lg text-slate-800">{entry.gloss}</span>}
+        description={
+          <span className="flex flex-wrap items-center gap-3">
+            <span className="font-mono text-lg text-slate-800">{entry.gloss}</span>
+            <EntryStatusBadge status={row.status} />
+          </span>
+        }
         actions={
-          <>
-            {canEdit && !editing && <Button variant="secondary" onClick={() => setEditing(true)}>Editar</Button>}
-            {can(me.role, "sample.record") && <LinkButton href={`/studio/grabar/${id}`}>Grabar tomas</LinkButton>}
-          </>
+          !editing && (
+            <>
+              {canEdit && <Button variant="secondary" onClick={() => { setSaved(false); setEditing(true); }}>Editar ficha</Button>}
+              {can(me.role, "sample.record") && <LinkButton href={`/studio/grabar/${id}`}>{realCounts ? "Probar la grabación" : "Grabar tomas"}</LinkButton>}
+            </>
+          )
         }
       />
+      {saved && !editing && <Notice kind="success" className="mb-4">Cambios guardados.</Notice>}
       {editing ? (
-        <EntryForm entry={entry} onDone={() => setEditing(false)} />
+        <EntryForm entry={entry} onCancel={() => setEditing(false)} onDone={() => { setEditing(false); setSaved(true); }} />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
-          <Card>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-lg font-bold">Video maestro</h2>
-              {master ? <SampleNote /> : <Badge tone="amber">Falta</Badge>}
-            </div>
-            {master ? (
-              <>
-                <SkeletonPlayer frames={framesForEntry(entry)} label={`Esqueleto del video maestro de ${entry.spanish}`} caption={entry.spanish} />
-                <p className="mt-2 text-sm text-slate-600">
-                  Mientras no esté el video real ({master}) se muestra un esqueleto sintético con los colores de cada capa.
-                </p>
-              </>
-            ) : (
-              <EmptyState title="Esta entrada aún no tiene video maestro">
-                <p>Es la referencia que se ve al grabar y al revisar. Grábalo con buena luz, fondo liso y subtítulos.</p>
-              </EmptyState>
-            )}
-            {canEdit && (
-              <label className="mt-4 block text-sm font-semibold text-slate-700">
-                {master ? "Reemplazar video maestro" : "Subir video maestro"}
-                <input
-                  type="file"
-                  accept="video/mp4,video/webm,video/quicktime"
-                  className="mt-1 block w-full text-base file:mr-3 file:rounded-lg file:border-0 file:bg-teal-50 file:px-3 file:py-2 file:font-semibold file:text-teal-900"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    const r = source.setMasterVideo(id, file.name);
-                    setUploadError(r.ok ? null : r.error);
-                  }}
-                />
-              </label>
-            )}
-            {uploadError && <Notice kind="error" className="mt-2">{uploadError}</Notice>}
-          </Card>
+        <div className="grid gap-6 xl:grid-cols-[3fr_2fr]">
+          <MasterVideo entry={entry} path={variants[0]?.masterVideo ?? null} canEdit={canEdit} />
           <div className="flex flex-col gap-6">
             <Card>
               <h2 className="text-lg font-bold">Ficha</h2>
-              <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-                <dt className="text-slate-600">Tipo</dt>
-                <dd>{entry.kind === "phrase" ? "Frase" : "Seña suelta"} · {entry.category}</dd>
+              <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-3">
+                <Row term="Tipo">{entry.kind === "phrase" ? "Frase" : "Seña suelta"}</Row>
                 {entry.kind === "phrase" && (
                   <>
-                    <dt className="text-slate-600">Rasgos no manuales</dt>
-                    <dd className="flex flex-wrap gap-1">
-                      {entry.nonManual.length ? entry.nonManual.map((n) => <Badge key={n} tone="violet">{NON_MANUAL_LABEL[n]}</Badge>) : "Ninguno"}
-                    </dd>
-                    <dt className="text-slate-600">Respuesta</dt>
-                    <dd>{entry.answerType ? ANSWER_LABEL[entry.answerType] : "—"}</dd>
+                    <Row term="Rasgos no manuales"><Traits entry={entry} /></Row>
+                    <Row term="Respuesta">{entry.answerType ? ANSWER_LABEL[entry.answerType] : "Sin definir"}</Row>
                   </>
                 )}
-                <dt className="text-slate-600">Variantes</dt>
-                <dd>{variants.map((v) => v.region).join(", ")}</dd>
-                <dt className="text-slate-600">Tomas pedidas</dt>
-                <dd>{entry.targetTakes}</dd>
+                <Row term="Región">{variants.map((v) => v.region).join(", ")}</Row>
               </dl>
-              {entry.notes && <p className="mt-3 rounded-lg bg-slate-50 p-3 text-slate-700">{entry.notes}</p>}
+              {entry.notes && (
+                <div className="mt-4 rounded-lg bg-slate-50 p-3">
+                  <h3 className="text-sm font-semibold text-slate-600">Notas críticas</h3>
+                  <p className="whitespace-pre-line text-slate-800">{entry.notes}</p>
+                </div>
+              )}
               {parts.length > 0 && (
                 <div className="mt-4">
                   <h3 className="font-semibold">Señas sueltas que usa</h3>
@@ -131,16 +115,24 @@ export function EntryDetail({ id }: { id: string }) {
               )}
             </Card>
             <Card>
-              <h2 className="text-lg font-bold">Tomas por estado</h2>
-              <ul className="mt-3 grid grid-cols-2 gap-2">
-                {(Object.keys(counts) as SampleState[]).filter((k) => counts[k] > 0).map((k) => (
-                  <li key={k} className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
-                    <span>{STATE_LABEL[k]}</span>
-                    <strong className="tabular-nums">{counts[k]}</strong>
-                  </li>
-                ))}
-              </ul>
-              {visible.length === 0 && <p className="mt-2 text-slate-600">Sin tomas todavía.</p>}
+              <h2 className="text-lg font-bold">Tomas</h2>
+              <p className="mt-1 mb-2 text-slate-700">
+                <strong className="tabular-nums">{row.done}</strong> validadas de {row.target} que se piden
+              </p>
+              <ProgressBar value={row.progress} label={`Tomas validadas de ${entry.spanish}`} />
+              {states.length > 0 ? (
+                <ul className="mt-3 grid grid-cols-2 gap-2">
+                  {states.map((k) => (
+                    <li key={k} className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
+                      <span>{STATE_LABEL[k]}</span>
+                      <strong className="tabular-nums">{counts[k]}</strong>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-slate-600">0 tomas todavía.</p>
+              )}
+              {realCounts && <p className="mt-3 text-sm text-slate-600">La grabación todavía es una simulación: lo que grabes ahora no se suma aquí.</p>}
             </Card>
           </div>
         </div>
@@ -173,5 +165,34 @@ export function EntryDetail({ id }: { id: string }) {
         </Card>
       )}
     </>
+  );
+}
+
+function Row({ term, children }: { term: string; children: ReactNode }) {
+  return (
+    <>
+      <dt className="text-slate-600">{term}</dt>
+      <dd>{children}</dd>
+    </>
+  );
+}
+
+function Traits({ entry }: { entry: Entry }) {
+  const bySign = segmentsOf(entry.gloss)
+    .map((sign, i) => ({ sign, i, traits: (entry.segmentTraits ?? []).filter((t) => t.segment === i) }))
+    .filter((s) => s.traits.length > 0);
+  if (entry.nonManual.length === 0 && bySign.length === 0) return "Ninguno";
+  return (
+    <div className="flex flex-col gap-2">
+      {entry.nonManual.length > 0 && (
+        <div className="flex flex-wrap gap-1">{entry.nonManual.map((n) => <Badge key={n} tone="violet">{NON_MANUAL_LABEL[n]}</Badge>)}</div>
+      )}
+      {bySign.map(({ sign, i, traits }) => (
+        <div key={i} className="flex flex-wrap items-center gap-1">
+          <span className="font-mono text-sm">En {sign}:</span>
+          {traits.map((t) => <Badge key={t.type} tone="violet">{NON_MANUAL_LABEL[t.type]}</Badge>)}
+        </div>
+      ))}
+    </div>
   );
 }

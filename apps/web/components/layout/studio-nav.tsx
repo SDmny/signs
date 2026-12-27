@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useAccount } from "@/lib/auth/account-provider";
 import { useAppState, useMe } from "@/lib/data/provider";
 import { can, canEnterStudio, ROLE_DESCRIPTION, ROLE_LABEL, type Capability } from "@/lib/domain/permissions.ts";
 import { reviewInbox } from "@/lib/studio/selectors.ts";
@@ -17,6 +18,7 @@ interface Item {
 
 export function StudioShell({ children }: { children: ReactNode }) {
   const me = useMe();
+  const demo = useAccount().mode === "demo";
 
   if (!canEnterStudio(me.role)) {
     return (
@@ -33,11 +35,12 @@ export function StudioShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 lg:flex-row">
+    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 px-4 py-4 lg:flex-row lg:gap-6 lg:py-6">
       <aside className="lg:w-60 lg:shrink-0">
-        <div className="mb-4 rounded-xl bg-white p-3 ring-1 ring-slate-200">
+        {/* En el celular el rol ya está en el encabezado: el menú deja el espacio al contenido. */}
+        <div className="mb-4 hidden rounded-xl bg-white p-3 ring-1 ring-slate-200 lg:block">
           <p className="text-sm text-slate-600">Estás como</p>
-          <p className="font-bold">{me.displayName}</p>
+          {demo && <p className="font-bold">{me.displayName}</p>}
           <p className="text-sm font-semibold text-teal-800">{ROLE_LABEL[me.role]}</p>
           <p className="mt-1 text-sm text-slate-600">{ROLE_DESCRIPTION[me.role]}</p>
         </div>
@@ -97,20 +100,20 @@ function StudioNav({ pathname }: { pathname: string }) {
   const isActive = (href: string) => (href === "/studio" ? pathname === "/studio" || pathname.startsWith("/studio/frases") || pathname.startsWith("/studio/grabar") : pathname.startsWith(href));
 
   return (
-        <nav aria-label="Data Studio" className="flex flex-col gap-4">
+        <nav aria-label="Data Studio" className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-col lg:gap-4 lg:overflow-visible lg:p-0">
           {groups.map((g) => {
             const items = g.items.filter((i) => !i.needs || can(me.role, i.needs));
             if (items.length === 0) return null;
             return (
               <div key={g.title}>
-                <p className="mb-1 px-3 text-xs font-bold uppercase tracking-wider text-slate-500">{g.title}</p>
-                <ul className="flex flex-col gap-0.5">
+                <p className="mb-1 hidden px-3 text-xs font-bold uppercase tracking-wider text-slate-500 lg:block">{g.title}</p>
+                <ul className="flex gap-1 lg:flex-col lg:gap-0.5">
                   {items.map((i) => (
                     <li key={i.href}>
                       <Link
                         href={i.href}
                         aria-current={isActive(i.href) ? "page" : undefined}
-                        className={`flex items-center justify-between rounded-lg px-3 py-2 font-medium ${isActive(i.href) ? "bg-teal-700 text-white" : "text-slate-800 hover:bg-slate-200/60"}`}
+                        className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 font-medium whitespace-nowrap ${isActive(i.href) ? "bg-teal-700 text-white" : "text-slate-800 hover:bg-slate-200/60"}`}
                       >
                         {i.label}
                         {!!i.count && (
@@ -132,9 +135,10 @@ function StudioNav({ pathname }: { pathname: string }) {
 /** Mensaje cuando el rol actual no tiene permiso para una pantalla. */
 export function NoAccess({ what }: { what: string }) {
   const me = useMe();
+  const demo = useAccount().mode === "demo";
   return (
     <EmptyState title={`Tu rol (${ROLE_LABEL[me.role]}) no puede ${what}`}>
-      <p>Cambia de cuenta en «Ver como» para probar esta pantalla con otro rol.</p>
+      <p>{demo ? "Cambia de cuenta en «Ver como» para probar esta pantalla con otro rol." : "Si lo necesitas, pídelo a quien administra la beta."}</p>
     </EmptyState>
   );
 }

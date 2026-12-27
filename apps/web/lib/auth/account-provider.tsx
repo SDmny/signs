@@ -9,7 +9,8 @@
  * del JWT, nunca del navegador.
  */
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { useAppState, useSource } from "../data/provider";
+import { useAppState, useMe, useSource } from "../data/provider";
+import { can, canEnterStudio } from "../domain/permissions.ts";
 import { getBrowserClient } from "../supabase/browser";
 import { supabaseConfig } from "../supabase/config";
 import { accountFromClaims, type Account } from "./session.ts";
@@ -48,11 +49,27 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     if (twin) source.signInAs(twin.id);
   }, [role, db.profiles, source]);
 
+  // Catálogo real (Historia 1.2) para quien entra al Studio; el Estudiante practica con el de ejemplo.
+  useEffect(() => {
+    if (role && canEnterStudio(role)) void source.loadCatalog();
+  }, [role, source]);
+
   return <AccountContext.Provider value={state}>{children}</AccountContext.Provider>;
 }
 
 export function useAccount(): AccountState {
   return useContext(AccountContext);
+}
+
+/**
+ * ¿Mostrar los botones de editar el catálogo? Una cuenta demo de Supabase lee el catálogo
+ * real pero no lo cambia (la base también lo impide).
+ */
+export function useCanEditCatalog(): boolean {
+  const me = useMe();
+  const account = useAccount();
+  if (account.mode === "signed-in") return !account.account.isDemo && account.account.role !== null && can(account.account.role, "catalog.edit");
+  return account.mode === "demo" && can(me.role, "catalog.edit");
 }
 
 export async function signOut(): Promise<void> {

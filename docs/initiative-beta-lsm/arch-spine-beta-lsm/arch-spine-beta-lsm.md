@@ -112,7 +112,7 @@ La base guarda metadatos, estados y relaciones; los landmarks y videos viven en 
 | `role_permissions` | Rol y permiso, por ejemplo `sample.review` o `package.publish` |
 | `consents` | Versión del texto, alcances (entrenamiento, publicación abierta, uso comercial, video), firma y revocación |
 | `packages` | Paquete temático: nombre, categoría, perfiles a los que aplica |
-| `entries` | Frase o seña suelta (`kind`): glosa, español, categoría, notas, rasgos no manuales en JSON |
+| `entries` | Frase o seña suelta (`kind`): glosa, español, categoría, notas, rasgos no manuales en JSON (por frase o por seña), tipo de respuesta, tomas que se piden |
 | `entry_signs` | Señas sueltas que componen una frase, en orden |
 | `variants` | Variante regional de una entrada y ruta de su video maestro |
 | `samples` | Toma: variante, señante, consentimiento, ruta y sha256 del archivo, `provenance` (`beta`, `demo`, `real`), estado, calidad |
@@ -125,6 +125,8 @@ La base guarda metadatos, estados y relaciones; los landmarks y videos viven en 
 
 ### Funciones de transición
 
+- `save_entry(...)`: crea o edita una entrada con su variante y sus señas en una transacción; corre con los permisos de quien llama, así que deciden las políticas RLS.
+- `catalog_sample_counts()`: tomas por entrada y estado, sin exponer las filas de `samples`.
 - `submit_sample(sample_id)`: Borrador a En revisión; exige consentimiento vigente y calidad mínima. Las tomas `beta` van a `validado_autor` con `author_validate_sample`.
 - `review_sample(sample_id, scores, decision, comment)`: guarda la revisión; impide revisar tomas propias; con una aprobación de cada tipo pasa a Validado, con un rechazo a Rechazado, con decisiones opuestas a Arbitraje.
 - `arbitrate_sample(sample_id, decision)`: solo `curator`.

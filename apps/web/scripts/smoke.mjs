@@ -28,6 +28,17 @@ try {
   await page.getByText("Beta, señas no validadas por la comunidad").first().waitFor();
   ok("Inicio con etiqueta de beta");
 
+  // Catálogo con datos de ejemplo: buscar sin acentos y editar una ficha (Historia 1.2).
+  await go("/studio");
+  await page.getByLabel("Buscar").fill("estomago");
+  await page.getByRole("link", { name: /ESTÓMAGO/ }).click();
+  await page.getByRole("button", { name: "Editar ficha" }).click();
+  await page.getByLabel("Notas críticas").fill("Mano abierta sobre el abdomen.");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await page.getByText("Cambios guardados.").waitFor();
+  await page.getByText("Mano abierta sobre el abdomen.").waitFor();
+  ok("Se buscó una seña sin acentos y se editó su ficha");
+
   // 1. Contribuidor graba con la cámara simulada y envía a revisión.
   await go("/studio/grabar/phr_urg_008");
   await as("Contribuidor demo · Contribuidor");

@@ -71,19 +71,19 @@ test("doble revisión demo hasta arbitraje y decisión del Curador", () => {
   assert.ok(a.ok && a.value.state === "validado");
 });
 
-test("permisos de la fuente simulada", () => {
+test("permisos de la fuente simulada", async () => {
   const src = createMockSource(undefined, fixedNow);
   src.signInAs("u_estudiante");
   assert.equal(src.addSample({ entryId: "phr_urg_001", quality }).ok, false);
   assert.equal(src.publishVersion("pkg_urgencias", "patch", "").ok, false);
   assert.equal(src.invite({ displayName: "X", email: "x@y.z", role: "student", signerProfile: "aprendiz" }).ok, false);
   const entry = src.getState().db.entries[0];
-  assert.equal(src.saveEntry(entry).ok, false);
+  assert.equal((await src.saveEntry(entry)).ok, false);
   src.signInAs("nadie");
   assert.equal(src.getState().session.userId, "u_estudiante");
 });
 
-test("cuentas, roles y catálogo como Administrador", () => {
+test("cuentas, roles y catálogo como Administrador", async () => {
   const src = createMockSource(undefined, fixedNow);
   assert.equal(src.invite({ displayName: "", email: "malo", role: "student", signerProfile: "aprendiz" }).ok, false);
   const inv = src.invite({ displayName: "Ana", email: "ana@demo.local", role: "contributor", signerProfile: "sordo" });
@@ -98,14 +98,17 @@ test("cuentas, roles y catálogo como Administrador", () => {
   assert.equal(src.getState().session.userId, "u_autor");
 
   const entry = { ...src.getState().db.entries[0], id: "phr_nueva", spanish: "¿Te duele al respirar?", gloss: "TÚ RESPIRAR DOLOR" };
-  assert.ok(src.saveEntry(entry).ok);
+  assert.ok((await src.saveEntry(entry)).ok);
   assert.ok(src.getState().db.variants.some((v) => v.entryId === "phr_nueva"));
-  assert.ok(src.saveEntry({ ...entry, notes: "editada" }).ok);
-  assert.equal(src.saveEntry({ ...entry, gloss: " " }).ok, false);
-  assert.equal(src.setMasterVideo("phr_nueva", "video.txt").ok, false);
-  assert.deepEqual(src.setMasterVideo("phr_nueva", "Maestro.MP4"), { ok: true, value: "master/phr_nueva.mp4" });
+  assert.ok((await src.saveEntry({ ...entry, notes: "editada" })).ok);
+  assert.equal((await src.saveEntry({ ...entry, gloss: " " })).ok, false);
+  assert.equal((await src.setMasterVideo("phr_nueva", new File(["x"], "video.txt", { type: "text/plain" }))).ok, false);
+  assert.deepEqual(await src.setMasterVideo("phr_nueva", new File(["x"], "Maestro.MP4", { type: "video/mp4" })), { ok: true, value: "master/phr_nueva.mp4" });
   src.signInAs("u_contrib");
-  assert.equal(src.setMasterVideo("phr_nueva", "a.mp4").ok, false);
+  assert.equal((await src.setMasterVideo("phr_nueva", new File(["x"], "a.mp4", { type: "video/mp4" }))).ok, false);
+  assert.equal((await src.masterVideoUrl("master/phr_nueva.mp4")).ok, false);
+  await src.loadCatalog();
+  assert.deepEqual(src.getState().catalog, { origin: "ejemplo", status: "ready" });
 });
 
 test("consentimiento: firmar, revocar retira las tomas y bloquea grabar", () => {

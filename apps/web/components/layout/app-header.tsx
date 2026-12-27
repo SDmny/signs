@@ -16,7 +16,7 @@ const MODULES = [
 
 export function AppHeader() {
   return (
-    <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <header className="top-0 z-20 border-b md:sticky border-slate-200 bg-white/95 backdrop-blur">
       <a href="#contenido" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:rounded focus:bg-white focus:p-2">
         Saltar al contenido
       </a>
