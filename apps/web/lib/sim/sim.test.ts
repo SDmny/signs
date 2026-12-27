@@ -125,12 +125,13 @@ test("esqueleto sintético reproducible con índices de MediaPipe", () => {
   const b = syntheticSign("phr_urg_006", { brows: 1, frames: 30 });
   assert.equal(a.length, 30);
   assert.deepEqual(a[15], b[15]);
-  assert.equal(a[15].pose.length, 33);
+  assert.equal(a[15].pose?.length, 33);
   assert.equal(a[15].rightHand?.length, 21);
   assert.equal(a[0].rightHand, null, "empieza en pose neutra");
   assert.ok(Math.max(...HAND_EDGES.flat()) === 20);
   const qu = syntheticSign("phr_urg_001", { brows: -1, frames: 30 });
-  assert.ok(qu[15].face.leftBrow[1][1] > a[15].face.leftBrow[1][1], "cejas fruncidas más abajo que arriba");
+  const brow = (f: (typeof a)[number]) => f.face?.leftBrow[1][1] ?? 0;
+  assert.ok(brow(qu[15]) > brow(a[15]), "cejas fruncidas más abajo que arriba");
 });
 
 import { describeAnswer, numberTokens } from "./answers.ts";

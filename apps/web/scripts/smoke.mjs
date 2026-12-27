@@ -5,6 +5,7 @@
 // Uso: pnpm build && pnpm smoke   (o `pnpm smoke:dev` con `pnpm dev` abierto en otra terminal)
 import { checkCamera } from "./smoke-camera.mjs";
 import { startHarness } from "./harness.mjs";
+import { calibrate, checkDeviceTakes, checkNoConsent, finishedTakes, recordTake, turnOnCamera } from "./smoke-recording.mjs";
 import { personVideos } from "./test-person.mjs";
 
 const videos = await personVideos();
@@ -42,19 +43,31 @@ try {
   await page.getByText("Mano abierta sobre el abdomen.").waitFor();
   ok("Se buscó una seña sin acentos y se editó su ficha");
 
-  // 1. Contribuidor graba con la cámara simulada y envía a revisión.
+  // 1. Contribuidor graba dos tomas seguidas con la cámara simulada y envía una a revisión (Historia 1.4).
+  const uploads = [];
+  page.on("request", (r) => {
+    if (/^https?:/.test(r.url()) && r.method() !== "GET" && !r.failure()) uploads.push(r);
+  });
   await go("/studio/grabar/phr_urg_008");
   await as("Contribuidor demo · Contribuidor");
-  await page.getByRole("button", { name: "Encender cámara" }).click();
-  // Una persona encuadrada: los cinco indicadores en verde y la grabación con manos libres empieza sola.
-  await page.locator('[data-check][data-state="ok"]').nth(4).waitFor({ timeout: 90_000 });
-  await page.getByRole("button", { name: "Grabar con manos libres" }).click();
-  await page.getByRole("button", { name: "Detener" }).click({ timeout: 30_000 });
-  await page.getByRole("button", { name: "Guardar como borrador" }).click({ timeout: 10_000 });
-  ok("Contribuidor grabó una toma con la cámara simulada");
+  await turnOnCamera(page);
+  if (await page.getByRole("button", { name: "Grabar con manos libres" }).isEnabled()) throw new Error("Se puede grabar sin medir el rostro neutral");
+  await calibrate(page);
+  await recordTake(page);
+  await page.locator('[data-job="extrayendo"]').waitFor();
+  await recordTake(page); // la segunda, mientras la primera se extrae
+  if ((await finishedTakes(page).count()) > 1) throw new Error("La segunda toma no debía estar lista todavía");
+  await page.getByRole("button", { name: "Apagar cámara" }).click({ timeout: 30_000 });
+  await finishedTakes(page).nth(1).waitFor({ timeout: 240_000 });
+  const takes = await checkDeviceTakes(page, 2);
+  ok(`Dos tomas grabadas y extraídas: ${takes.map((t) => `${t.raw.frameCount} cuadros, ${Math.round(t.bytes / 1024)} KB`).join(" y ")}, misma sesión`);
+  const sent = uploads.filter((r) => !r.failure()).map((r) => `${r.method()} ${r.url()}`);
+  if (sent.length > 0) throw new Error(`Al grabar salieron datos del navegador: ${sent.join(", ")}`);
+  ok("El video no salió del navegador ni quedó guardado en el equipo");
 
   await go("/studio/tomas");
   await page.getByRole("link", { name: /¿Eres alérgico a algo\?/ }).first().click();
+  await page.getByRole("img", { name: "Reproducción del esqueleto de la toma" }).waitFor();
   await page.getByRole("button", { name: "Enviar a revisión" }).click();
   await page.getByText("Enviada a revisión.").waitFor();
   ok("La toma pasó a En revisión");
@@ -120,6 +133,10 @@ try {
 
   // 5. Vista de cámara: mano fuera de cuadro, permiso negado y nada sale del navegador (Historia 1.3).
   await checkCamera({ base: BASE, videos, ok });
+
+  // 6. Sin consentimiento no se graba (INV-7).
+  await checkNoConsent(browser, BASE);
+  ok("Sin consentimiento vigente no se puede grabar");
 
   if (errors.length) throw new Error(`Errores en la página:\n${errors.join("\n")}`);
   console.log("Prueba de humo completa.");

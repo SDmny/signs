@@ -3,8 +3,8 @@
 /**
  * Visor de esqueleto: dibuja cuadro por cuadro los landmarks de una toma.
  * Colores fijos por capa: manos ámbar, cuerpo azul, rostro magenta.
- * Hoy recibe cuadros sintéticos; con tomas reales recibirá los decodificados
- * del .lsm.json.gz (mismos índices de MediaPipe).
+ * Recibe cuadros sintéticos o los de una toma grabada (`TakePlayer`), con los
+ * mismos índices de MediaPipe.
  */
 import { useEffect, useRef, useState } from "react";
 import { HAND_EDGES, LAYER_COLORS as COLORS, POSE_EDGES } from "@signs/capture";
@@ -28,17 +28,18 @@ function drawFrame(ctx: CanvasRenderingContext2D, frame: SkeletonFrame, w: numbe
   const poly = (pts: Point[]) => pts.slice(1).forEach((p, i) => line(pts[i], p));
   const width = (k: keyof Layers) => (highlight === k ? 5 : 3);
 
-  if (layers.cuerpo) {
+  if (layers.cuerpo && frame.pose) {
+    const { pose } = frame;
     ctx.beginPath();
     ctx.strokeStyle = COLORS.cuerpo;
     ctx.lineWidth = width("cuerpo");
-    for (const [a, b] of POSE_EDGES) line(frame.pose[a], frame.pose[b]);
+    for (const [a, b] of POSE_EDGES) line(pose[a], pose[b]);
     // Cuello: de la barbilla al centro de los hombros (no es un punto de MediaPipe).
-    const chin = frame.face.outline.reduce((low, p) => (p[1] > low[1] ? p : low), frame.face.outline[0]);
-    line(chin, [(frame.pose[11][0] + frame.pose[12][0]) / 2, (frame.pose[11][1] + frame.pose[12][1]) / 2]);
+    const chin = frame.face?.outline.reduce((low, p) => (p[1] > low[1] ? p : low));
+    if (chin) line(chin, [(pose[11][0] + pose[12][0]) / 2, (pose[11][1] + pose[12][1]) / 2]);
     ctx.stroke();
   }
-  if (layers.rostro) {
+  if (layers.rostro && frame.face) {
     ctx.beginPath();
     ctx.strokeStyle = COLORS.rostro;
     ctx.lineWidth = width("rostro") - 1;
@@ -73,6 +74,10 @@ function drawFrame(ctx: CanvasRenderingContext2D, frame: SkeletonFrame, w: numbe
 export interface SkeletonPlayerProps {
   frames: SkeletonFrame[];
   fps?: number;
+  /** Ancho / alto de la imagen de donde salieron los puntos. */
+  aspect?: number;
+  /** Los cuadros son inventados: se avisa para que nadie los confunda con una seña ni con su toma. */
+  example?: boolean;
   label: string;
   /** Recorte visible, en fracción de 0 a 1. */
   range?: [number, number];
@@ -84,7 +89,7 @@ export interface SkeletonPlayerProps {
   onEnded?: () => void;
 }
 
-export function SkeletonPlayer({ frames, fps = 30, label, range = [0, 1], autoPlay = true, loop = true, compact = false, highlight, caption, onEnded }: SkeletonPlayerProps) {
+export function SkeletonPlayer({ frames, fps = 30, aspect = 4 / 3, example = true, label, range = [0, 1], autoPlay = true, loop = true, compact = false, highlight, caption, onEnded }: SkeletonPlayerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [playing, setPlaying] = useState(autoPlay);
   const [speed, setSpeed] = useState(1);
@@ -124,9 +129,8 @@ export function SkeletonPlayer({ frames, fps = 30, label, range = [0, 1], autoPl
   return (
     <figure className="flex flex-col gap-2">
       <div className="relative overflow-hidden rounded-xl bg-slate-900">
-        <canvas ref={canvasRef} width={480} height={360} role="img" aria-label={label} className="aspect-[4/3] w-full" />
-        {/* Hasta la Historia 1.4 todos los cuadros son inventados: que nadie los confunda con la seña ni con su toma. */}
-        <span className="absolute left-2 top-2 rounded-full bg-amber-100 px-2.5 py-0.5 text-sm font-semibold text-amber-950">Esqueleto de ejemplo</span>
+        <canvas ref={canvasRef} width={Math.round(360 * aspect)} height={360} role="img" aria-label={label} className="w-full" style={{ aspectRatio: aspect }} />
+        {example && <span className="absolute left-2 top-2 rounded-full bg-amber-100 px-2.5 py-0.5 text-sm font-semibold text-amber-950">Esqueleto de ejemplo</span>}
         {caption && <figcaption className="absolute inset-x-0 bottom-0 bg-slate-950/75 px-3 py-2 text-center text-lg font-semibold text-white">{caption}</figcaption>}
       </div>
       {!compact && (

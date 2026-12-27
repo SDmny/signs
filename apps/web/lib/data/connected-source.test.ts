@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Entry } from "../domain/types.ts";
 import { catalogErrorMessage, packageIdOf, packageSlugOf, parseNonManual, saveEntryArgs, serializeNonManual, toCatalog, type CatalogTables } from "./catalog-rows.ts";
-import { createConnectedSource, type CatalogGateway } from "./connected-source.ts";
-import { createMockSource } from "./mock-source.ts";
+import { createConnectedSource, type CatalogGateway, type SamplesGateway } from "./connected-source.ts";
+import { createMockSource, type DataSource, type NewSampleInput } from "./mock-source.ts";
+import { createMemoryTakes } from "../capture/device-takes.ts";
+import { createSampleArgs, sampleErrorMessage, toOwnRecords, type SampleRow } from "./sample-rows.ts";
 
 const tables: CatalogTables = {
   packages: [{ id: 7, slug: "urgencias-primer-contacto", name: "Urgencias", category: "Salud", description: "", student_profiles: ["paramedico"] }],
@@ -87,11 +89,13 @@ function setup(over: Partial<CatalogGateway> = {}) {
   };
   return { calls, base: createMockSource(), gateway };
 }
+const connect = (base: DataSource, gateway: CatalogGateway, remote: SamplesGateway = remoteSamples().remote, takes = createMemoryTakes()) =>
+  createConnectedSource(base, gateway, remote, takes);
 const mp4 = new File(["x"], "a.mp4", { type: "video/mp4" });
 
 test("carga el catálogo real y deja lo demás en los datos de ejemplo", async () => {
   const { base, gateway } = setup();
-  const src = createConnectedSource(base, gateway);
+  const src = connect(base, gateway);
   let changes = 0;
   const stop = src.subscribe(() => (changes += 1));
   assert.equal(src.getState().catalog.status, "loading");
@@ -110,7 +114,7 @@ test("carga el catálogo real y deja lo demás en los datos de ejemplo", async (
 
 test("guardar crea o edita; un error de la base no cambia lo que se ve", async () => {
   const { base, gateway, calls } = setup();
-  const src = createConnectedSource(base, gateway);
+  const src = connect(base, gateway);
   const entry: Entry = { ...base.getState().db.entries[0], id: "phr_2" };
   assert.equal((await src.saveEntry(entry)).ok, false);
   assert.equal((await src.setMasterVideo("phr_1", mp4)).ok, false);
@@ -128,7 +132,7 @@ test("guardar crea o edita; un error de la base no cambia lo que se ve", async (
 
 test("video maestro: valida, sube, reemplaza y firma la URL", async () => {
   const { base, gateway, calls } = setup();
-  const src = createConnectedSource(base, gateway);
+  const src = connect(base, gateway);
   await src.loadCatalog();
   assert.equal((await src.setMasterVideo("phr_1", new File(["x"], "a.txt", { type: "text/plain" }))).ok, false);
   assert.equal((await src.setMasterVideo("no_existe", mp4)).ok, false);
@@ -144,7 +148,7 @@ test("video maestro: valida, sube, reemplaza y firma la URL", async () => {
 
 test("si falla la carga se puede reintentar; al recargar se conserva lo que ya se veía", async () => {
   const { base, gateway } = setup({ load: async () => ({ ok: false, error: "sin red" }) });
-  const src = createConnectedSource(base, gateway);
+  const src = connect(base, gateway);
   await src.loadCatalog();
   assert.deepEqual(src.getState().catalog, { origin: "supabase", status: "error", error: "sin red" });
   const good = setup().gateway.load;
@@ -157,4 +161,161 @@ test("si falla la carga se puede reintentar; al recargar se conserva lo que ya s
   gateway.load = bad;
   await src.loadCatalog();
   assert.equal(src.getState().catalog.status, "ready");
+});
+
+const USER = "0f0e";
+const CONSENT = "c1";
+const row = (id: string, state: SampleRow["state"]): SampleRow => ({
+  id,
+  variant_id: "phr_1-v1",
+  consent_id: CONSENT,
+  provenance: "beta",
+  state,
+  file_path: `samples/${USER}/${id}.lsm.json.gz`,
+  sha256: "b".repeat(64),
+  size_bytes: 2048,
+  quality: { fps: 25, duration_ms: 4000, face_detected_ratio: 1, right_hand_detected_ratio: 0.9, hands_up_at_end: 1, raro: "x" },
+  created_at: "2026-12-27T00:00:00Z",
+});
+
+/** Supabase falso para las tomas: anota las llamadas. */
+function remoteSamples(rows: SampleRow[] = [], over: Partial<SamplesGateway> = {}) {
+  const calls: string[] = [];
+  const done = { ok: true, value: null } as const;
+  const consents = [
+    {
+      id: CONSENT,
+      text_version: "autor",
+      scopes: { training: true, open_publication: false, commercial: false, video: false },
+      signed_at: "2026-12-13T00:00:00Z",
+      revoked_at: null,
+    },
+  ];
+  const profile = { signer_profile: "autor_beta", region: "MX-BETA", dominant_hand: "right", is_demo: false } as const;
+  const remote: SamplesGateway = {
+    load: async (userId) => ({ ok: true, value: toOwnRecords(userId, profile, consents, rows, (v) => v.replace("-v1", "")) }),
+    create: async (take) => (calls.push(`create ${take.id}`), done),
+    submit: async (sample) => (calls.push(`submit ${sample.id}`), { ok: true, value: "validado_autor" }),
+    discard: async (id) => (calls.push(`discard ${id}`), done),
+    download: async (path) => ({ ok: true, value: new TextEncoder().encode(path) }),
+    ...over,
+  };
+  return { remote, calls };
+}
+
+const newTake = (id: string, fps = 25): NewSampleInput => ({
+  id,
+  entryId: "phr_1",
+  consentId: CONSENT,
+  sessionId: "s1",
+  createdAt: "2026-12-27T01:00:00Z",
+  file: { bytes: new Uint8Array(10), sha256: "a".repeat(64), frameCount: 100, extractor: "mediapipe-holistic-tasks-vision" },
+  quality: { fps, leftHand: 0.2, rightHand: 0.9, face: 1, durationMs: 4000, sizeKb: 1 },
+});
+const mine = (src: DataSource) => {
+  const { db, session } = src.getState();
+  return db.samples.filter((s) => s.signerId === session.userId);
+};
+const drafts = (src: DataSource) => {
+  const { catalog } = src.getState();
+  return catalog.status === "ready" && catalog.origin === "supabase" ? catalog.counts.phr_1.borrador : null;
+};
+
+test("tomas reales: reemplazan solo a las de ejemplo de la cuenta; sin cuenta de autor siguen las de ejemplo", async () => {
+  const { base, gateway } = setup();
+  const { remote } = remoteSamples([row("r1", "validado_autor"), row("r2", "borrador")]);
+  const src = connect(base, gateway, remote);
+  assert.equal(src.getState().recording.status, "loading");
+  await src.loadSamples(null);
+  assert.deepEqual(src.getState().recording, { status: "ready", signerId: "u_autor" });
+  assert.equal(src.getState().db.samples, base.getState().db.samples);
+  await src.loadSamples(USER);
+  await src.loadSamples(USER); // ya cargadas
+  assert.deepEqual(src.getState().recording, { status: "ready", signerId: USER });
+  assert.deepEqual(mine(src).map((s) => [s.id, s.entryId, s.file, s.quality.sizeKb]), [["r1", "phr_1", "nube", 2], ["r2", "phr_1", "falta", 2]]);
+  assert.equal(mine(src)[0].quality.endsHandsUp, true);
+  assert.ok(src.getState().db.samples.length > 2);
+  assert.equal(src.getState().db.consents.find((c) => c.profileId === "u_autor")?.id, CONSENT);
+  assert.deepEqual(await src.readTake("r1"), { ok: true, value: new TextEncoder().encode(`samples/${USER}/r1.lsm.json.gz`) });
+  assert.match(String((await src.submitSample("r2") as { error: string }).error), /equipo donde la grabaste/);
+  for (const r of [src.signConsent({ entrenamiento: true, publicacion_abierta: false, uso_comercial: false, video: false }), src.revokeConsent(CONSENT), src.publishVersion("pkg_urgencias", "patch", "")])
+    assert.match((r as { error: string }).error, /Historia/);
+});
+
+test("grabar, enviar y descartar con Supabase; el borrador se queda en el equipo hasta enviarlo (AD-11)", async () => {
+  const { base, gateway } = setup();
+  const { remote, calls } = remoteSamples();
+  const takes = createMemoryTakes();
+  const src = connect(base, gateway, remote, takes);
+  await src.loadSamples(USER);
+  assert.equal((await src.addSample(newTake("t0"))).ok, false); // el catálogo no ha cargado
+  await src.loadCatalog();
+  const added = await src.addSample(newTake("t1"));
+  assert.ok(added.ok);
+  if (added.ok) assert.deepEqual([added.value.variantId, added.value.path, added.value.provenance], ["phr_1-v1", `samples/${USER}/t1.lsm.json.gz`, "beta"]);
+  assert.deepEqual(calls, ["create t1"]);
+  assert.equal(drafts(src), 3);
+  assert.equal((await src.readTake("t1")).ok, false); // base usa otro almacén en esta prueba
+  assert.ok((await src.submitSample("t1")).ok);
+  assert.deepEqual([mine(src)[0].state, mine(src)[0].file, drafts(src), await takes.get("t1")], ["validado_autor", "nube", 2, undefined]);
+  assert.equal((await src.discardSample("t1")).ok, false);
+
+  await src.addSample(newTake("t2", 15));
+  assert.match((await src.submitSample("t2") as { error: string }).error, /cuadros por segundo/);
+  assert.ok((await src.discardSample("t2")).ok);
+  assert.equal(mine(src).find((s) => s.id === "t2")?.state, "rechazado");
+  assert.deepEqual(calls, ["create t1", "submit t1", "create t2", "discard t2"]);
+});
+
+test("sin conexión la toma se guarda en el equipo y se registra después", async () => {
+  const { base, gateway } = setup();
+  const offline = { ok: false, error: "sin red" } as const;
+  const { remote, calls } = remoteSamples();
+  const { create, submit, discard } = remote;
+  const takes = createMemoryTakes();
+  const src = connect(base, gateway, remote, takes);
+  await src.loadCatalog();
+  await src.loadSamples(USER);
+  remote.create = async () => offline;
+  for (const id of ["t1", "t2", "t3"]) assert.ok((await src.addSample(newTake(id))).ok);
+  assert.ok(mine(src).every((s) => s.unregistered));
+  assert.equal(drafts(src), 2); // la base todavía no las cuenta
+  assert.deepEqual(await src.submitSample("t1"), offline);
+  assert.ok((await src.discardSample("t3")).ok); // nunca llegó a la base: se borra y ya
+  assert.deepEqual(mine(src).map((s) => s.id), ["t1", "t2"]);
+
+  remote.create = create;
+  remote.submit = async () => offline;
+  assert.deepEqual(await src.submitSample("t1"), offline);
+  remote.submit = submit;
+  assert.ok((await src.submitSample("t1")).ok);
+
+  const reopened = connect(base, gateway, remote, takes);
+  await reopened.loadSamples(USER);
+  assert.deepEqual(mine(reopened).map((s) => [s.id, s.unregistered]), [["t2", false]]);
+  assert.equal(calls.at(-1), "create t2");
+  remote.discard = async () => offline;
+  assert.deepEqual(await reopened.discardSample("t2"), offline);
+  remote.discard = discard;
+});
+
+test("errores de las tomas: al cargar, al guardar en el equipo y los mensajes de la base", async () => {
+  const { base, gateway } = setup();
+  const { remote } = remoteSamples([], { load: async () => ({ ok: false, error: "sin red" }) });
+  const good = remoteSamples([row("r1", "borrador")]).remote;
+  const broken = { ...createMemoryTakes(), put: () => Promise.reject(new Error("lleno")), delete: () => Promise.reject(new Error("x")), list: () => Promise.reject(new Error("x")) };
+  const src = connect(base, gateway, remote, broken);
+  await src.loadCatalog();
+  await src.loadSamples(USER);
+  assert.deepEqual(src.getState().recording, { status: "error", error: "sin red" });
+  remote.load = good.load;
+  await src.loadSamples(USER);
+  assert.equal(src.getState().recording.status, "ready");
+  assert.equal((await src.addSample(newTake("t1"))).ok, false);
+  assert.ok((await src.discardSample("r1")).ok);
+  assert.equal(sampleErrorMessage({ code: "P0001", message: "Falta subir el archivo de la toma." }), "Falta subir el archivo de la toma.");
+  assert.match(sampleErrorMessage({ code: "42501" }), /permiso/);
+  assert.match(sampleErrorMessage({}), /conexión/);
+  const args = createSampleArgs({ id: "t", signerId: USER, sessionId: "s", file: newTake("t").file, sample: { ...mine(src)[0], quality: { ...newTake("t").quality, startsHandsUp: true } } });
+  assert.deepEqual([args.p_size_bytes, args.p_frame_count, args.p_quality.hands_up_at_start, args.p_quality.left_hand_detected_ratio], [10, 100, 1, 0.2]);
 });

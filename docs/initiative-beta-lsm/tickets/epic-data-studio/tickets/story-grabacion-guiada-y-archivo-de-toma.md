@@ -67,3 +67,7 @@ Verify: El autor graba una toma de 5 s y la envía; aparece en Storage un `.lsm.
 
 - La persona: el autor graba tomas reales para la prueba manual, con la laptop conectada a la corriente.
 - Decision: 2026-12-13 — Se ajusta a AD-02 (grabar video y extraer después, PC-01), AD-11 (borradores en el dispositivo) y AD-08 (sesión y calibración neutral). Peso medido en PC-04: ~290 KB por toma de 5 s a ~20 fps.
+- Decision: 2026-12-27 — E01-REQ-07 se cumple decodificando el video cuadro por cuadro en vez de reproducirlo en pausas: en la prueba con cámara simulada, la reproducción perdía hasta la mitad de los cuadros mientras la cámara seguía encendida.
+- Decision: 2026-12-27 — La extracción se detiene durante la cuenta regresiva y la grabación, y sigue el resto del tiempo. Descartar un borrador lo deja como `rechazado` en la base y borra su archivo del equipo.
+- Hecho: 2026-12-27 — Grabación guiada, extracción con Holistic, archivo 1.1.0, borrador en IndexedDB y envío a Storage. Las letras y los números muestran un aviso: se graban en la Historia 1.12.
+- Pendiente: la prueba manual del autor en su laptop (una toma de 5 s y cuánto tarda en extraerse).

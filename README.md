@@ -50,7 +50,7 @@ git clone https://github.com/SDmny/signs.git
 cd signs
 pnpm install
 pnpm --filter @signs/web exec playwright install chromium   # una vez: el navegador de las pruebas de humo
-pnpm dev           # http://localhost:3000 en modo demostración (la primera vez descarga los modelos de MediaPipe, 17 MB)
+pnpm dev           # http://localhost:3000 en modo demostración (la primera vez descarga los modelos de MediaPipe, 31 MB)
 pnpm test          # pruebas de unidad de packages/ y de la lógica de la app
 pnpm smoke:dev     # con `pnpm dev` abierto: recorre la beta en Chromium (así se prueba en Windows)
 ```

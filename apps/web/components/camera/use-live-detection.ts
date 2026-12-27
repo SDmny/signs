@@ -1,10 +1,12 @@
 "use client";
 
-import { PrecheckWindow, drawLiveFrame, type Precheck } from "@signs/capture";
+import { PrecheckWindow, drawLiveFrame, type LiveFrame, type Point, type Precheck } from "@signs/capture";
 import type { LiveEngine } from "@signs/capture/engine";
 import { useEffect, useRef, useState } from "react";
 
 const PUBLISH_MS = 250;
+/** Al grabar solo se busca el momento en que bajan las manos: 5 veces por segundo alcanza y casi no le quita tiempo a la cámara. */
+const POSE_MS = 200;
 
 export type DetectionStatus = "off" | "loading" | "on" | "error";
 
@@ -13,8 +15,15 @@ interface Options {
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
   /** La cámara está encendida: carga MediaPipe (unos 30 MB la primera vez). */
   enabled: boolean;
-  /** Deja de analizar sin soltar los modelos, para no quitarle cuadros a la grabación (AD-02). */
-  paused: boolean;
+  /**
+   * `true` mientras se graba: solo busca la pose, unas pocas veces por segundo, para no quitarle
+   * cuadros a la cámara. Los puntos de la toma se extraen después (AD-02).
+   */
+  recording: boolean;
+  /** Cada cuadro analizado de la vista previa. */
+  onFrame?: (frame: LiveFrame, at: number) => void;
+  /** Cada pose encontrada mientras se graba. */
+  onPose?: (pose: Point[] | null, at: number) => void;
 }
 
 /**
@@ -50,10 +59,14 @@ function watchFrames(video: HTMLVideoElement, onFrame: (total: number) => void):
 }
 
 /** Detección en vivo sobre la vista de cámara: dibuja los landmarks y calcula la verificación previa. */
-export function useLiveDetection({ videoRef, canvasRef, enabled, paused }: Options) {
+export function useLiveDetection({ videoRef, canvasRef, enabled, recording, onFrame, onPose }: Options) {
   const engineRef = useRef<LiveEngine | null>(null);
   const [status, setStatus] = useState<DetectionStatus>("off");
   const [precheck, setPrecheck] = useState<Precheck | null>(null);
+  const callbacks = useRef({ onFrame, onPose });
+  useEffect(() => {
+    callbacks.current = { onFrame, onPose };
+  });
 
   useEffect(() => {
     if (!enabled) return;
@@ -90,7 +103,7 @@ export function useLiveDetection({ videoRef, canvasRef, enabled, paused }: Optio
     const video = videoRef.current;
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
-    if (status !== "on" || paused || !engine || !video || !canvas || !ctx) return;
+    if (status !== "on" || recording || !engine || !video || !canvas || !ctx) return;
 
     const checks = new PrecheckWindow();
     const unwatch = watchFrames(video, (total) => {
@@ -104,6 +117,7 @@ export function useLiveDetection({ videoRef, canvasRef, enabled, paused }: Optio
       try {
         const frame = engine.detect(video, performance.now());
         checks.addDetection(performance.now(), frame);
+        callbacks.current.onFrame?.(frame, performance.now());
         drawLiveFrame(ctx, frame, canvas.width, canvas.height);
       } catch (err) {
         console.error("MediaPipe falló al analizar un cuadro", err);
@@ -117,7 +131,25 @@ export function useLiveDetection({ videoRef, canvasRef, enabled, paused }: Optio
       drawLiveFrame(ctx, null, canvas.width, canvas.height);
       setPrecheck(null);
     };
-  }, [status, paused, videoRef, canvasRef]);
+  }, [status, recording, videoRef, canvasRef]);
+
+  useEffect(() => {
+    const engine = engineRef.current;
+    const video = videoRef.current;
+    if (status !== "on" || !recording || !engine || !video) return;
+    const timer = window.setInterval(() => {
+      if (engineRef.current !== engine || video.videoWidth === 0) return;
+      try {
+        const at = performance.now();
+        callbacks.current.onPose?.(engine.detectPose(video, at), at);
+      } catch (err) {
+        // La toma sigue: termina con el botón o a los 6 s.
+        console.error("MediaPipe falló al buscar la pose", err);
+        window.clearInterval(timer);
+      }
+    }, POSE_MS);
+    return () => window.clearInterval(timer);
+  }, [status, recording, videoRef]);
 
   return { status, precheck };
 }

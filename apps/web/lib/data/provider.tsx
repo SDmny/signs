@@ -10,19 +10,24 @@ import { createMockSource, type DataSource, type State } from "./mock-source.ts"
 import type { Profile } from "../domain/types.ts";
 import { getBrowserClient } from "../supabase/browser";
 import { createCatalogGateway } from "../supabase/catalog-gateway.ts";
+import { createSamplesGateway } from "../supabase/samples-gateway.ts";
+import { createTakeStore } from "../capture/device-takes.ts";
 import { supabaseConfig } from "../supabase/config";
-import { LOADING_CATALOG, createConnectedSource } from "./connected-source.ts";
+import { LOADING_CATALOG, LOADING_RECORDING, createConnectedSource } from "./connected-source.ts";
 
 const DataContext = createContext<DataSource | null>(null);
 
 /** Estado del servidor: la semilla sin lo que la persona guardó en su navegador. */
 const serverSource = createMockSource();
-const serverState: State = supabaseConfig ? { ...serverSource.getState(), catalog: LOADING_CATALOG } : serverSource.getState();
+const serverState: State = supabaseConfig
+  ? { ...serverSource.getState(), catalog: LOADING_CATALOG, recording: LOADING_RECORDING }
+  : serverSource.getState();
 
 function createBrowserSource(): DataSource {
-  const base = createMockSource(window.localStorage);
+  const takes = createTakeStore(window.indexedDB);
+  const base = createMockSource(window.localStorage, undefined, takes);
   const client = getBrowserClient();
-  return client ? createConnectedSource(base, createCatalogGateway(client)) : base;
+  return client ? createConnectedSource(base, createCatalogGateway(client), createSamplesGateway(client), takes) : base;
 }
 
 export function DataProvider({ children }: { children: ReactNode }) {

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { NoAccess } from "@/components/layout/studio-nav";
 import { SkeletonPlayer } from "@/components/skeleton/skeleton-player";
+import { TakePlayer } from "@/components/skeleton/take-player";
 import { Badge, Button, Card, EmptyState, Notice, PageHeader } from "@/components/ui/primitives";
 import { useAppState, useMe, useSource } from "@/lib/data/provider";
 import { can } from "@/lib/domain/permissions.ts";
@@ -53,7 +54,7 @@ export function ReviewSample({ id }: { id: string }) {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <h2 className="mb-2 font-bold">Toma a revisar</h2>
-          <SkeletonPlayer frames={framesForEntry(entry, sample.id)} label="Toma del Contribuidor" />
+          <TakePlayer sample={sample} entry={entry} label="Toma del Contribuidor" />
         </Card>
         <Card>
           <h2 className="mb-2 font-bold">Video maestro</h2>

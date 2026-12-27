@@ -3,10 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Cámara, detección en vivo con MediaPipe (AD-02), verificación previa y dibujo de landmarks. Lo comparten Studio, Simulador y Vocabulario.",
+  "description": "Cámara, detección en vivo con MediaPipe (AD-02), verificación previa, grabación y extracción de tomas, y dibujo de landmarks. Lo comparten Studio, Simulador y Vocabulario.",
   "exports": {
     ".": "./src/index.ts",
     "./engine": "./src/engine.ts",
+    "./extract": "./src/extract.ts",
     "./assets": "./scripts/assets.mjs"
   },
   "scripts": {
@@ -14,7 +15,10 @@
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "1.3.0",
-    "@signs/schema": "workspace:*"
+    "@signs/codec": "workspace:*",
+    "@signs/norm": "workspace:*",
+    "@signs/schema": "workspace:*",
+    "mediabunny": "1.66.8"
   },
   "devDependencies": {
     "@types/node": "20.19.43",

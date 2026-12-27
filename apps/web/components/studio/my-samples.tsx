@@ -11,14 +11,18 @@ import { STATE_LABEL } from "@/lib/domain/samples.ts";
 import type { SampleState } from "@/lib/domain/types.ts";
 import { formatDate, seconds } from "@/lib/format.ts";
 import { countByState, samplesOf } from "@/lib/studio/selectors.ts";
+import { ExtractionStatus } from "./take-queue";
+import { RecordingGate } from "./recording-gate";
 
 export function MySamples() {
-  const { db } = useAppState();
+  const { db, recording } = useAppState();
   const me = useMe();
   const source = useSource();
   const [filter, setFilter] = useState<SampleState | "todas">("borrador");
   const [message, setMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  const [sending, setSending] = useState(false);
   if (!can(me.role, "sample.record")) return <NoAccess what="grabar tomas" />;
+  if (recording.status !== "ready") return <RecordingGate status={recording} />;
 
   const mine = samplesOf(db, me.id);
   const counts = countByState(mine);
@@ -26,14 +30,16 @@ export function MySamples() {
   const drafts = mine.filter((s) => s.state === "borrador");
   const entryOf = (id: string) => db.entries.find((e) => e.id === id);
 
-  const submitAll = () => {
+  const submitAll = async () => {
+    setSending(true);
     let okCount = 0;
     const errors: string[] = [];
     for (const s of drafts) {
-      const r = source.submitSample(s.id);
+      const r = await source.submitSample(s.id);
       if (r.ok) okCount += 1;
       else errors.push(`${entryOf(s.entryId)?.spanish}: ${r.error}`);
     }
+    setSending(false);
     setMessage(errors.length ? { kind: "error", text: `Se enviaron ${okCount}. No se pudieron enviar ${errors.length}: ${errors[0]}` } : { kind: "success", text: `Se enviaron ${okCount} tomas.` });
   };
 
@@ -46,9 +52,10 @@ export function MySamples() {
             ? "Tus tomas demo pasan por doble revisión: un intérprete y una persona sorda."
             : "Como autor de la beta, al enviar una toma tú mismo la validas (Validado por el autor)."
         }
-        actions={drafts.length > 0 && <Button onClick={submitAll}>Enviar {drafts.length} borradores</Button>}
+        actions={drafts.length > 0 && <Button disabled={sending} onClick={submitAll}>{sending ? "Enviando…" : `Enviar ${drafts.length} borradores`}</Button>}
       />
       {message && <Notice kind={message.kind} className="mb-4">{message.text}</Notice>}
+      <ExtractionStatus />
       <div className="mb-4 flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar por estado">
         {(["borrador", "en_revision", "arbitraje", "validado_autor", "validado", "rechazado", "retirado", "todas"] as const).map((k) => {
           const n = k === "todas" ? mine.length : counts[k];
@@ -65,7 +72,7 @@ export function MySamples() {
             </button>
           );
         })}
-        <span className="ml-auto"><SampleNote /></span>
+        <span className="ml-auto">{mine.some((s) => !s.file) && <SampleNote />}</span>
       </div>
       {shown.length === 0 ? (
         <EmptyState title="No hay tomas en este estado">

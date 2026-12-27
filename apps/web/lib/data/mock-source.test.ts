@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createMockSource, isEmail, STORAGE_KEY, type KeyValueStorage } from "./mock-source.ts";
+import { createMockSource, isEmail, STORAGE_KEY, type DataSource, type KeyValueStorage } from "./mock-source.ts";
+import { createMemoryTakes } from "../capture/device-takes.ts";
 import { createSeed, slug } from "./seed.ts";
+import type { Sample } from "../domain/types.ts";
 import { coverage, reviewInbox, totals, countByState, samplesOf, reviewsOf } from "../studio/selectors.ts";
 
 const fixedNow = () => new Date("2026-12-12T12:00:00.000Z");
@@ -16,6 +18,15 @@ function memoryStorage(): KeyValueStorage & { data: Map<string, string> } {
   };
 }
 
+const file = { bytes: new Uint8Array([31, 139, 8]), sha256: "a".repeat(64), frameCount: 120, extractor: "mediapipe-holistic-tasks-vision" };
+let takes = 0;
+/** Graba una toma con el consentimiento vigente de la cuenta actual. */
+function record(src: DataSource, entryId: string) {
+  const { db, session } = src.getState();
+  const consentId = db.consents.find((c) => c.profileId === session.userId && c.revokedAt === null)?.id ?? "";
+  return src.addSample({ id: `toma-${++takes}`, entryId, consentId, sessionId: "s1", createdAt: fixedNow().toISOString(), file, quality });
+}
+
 const quality = { fps: 30, leftHand: 0.95, rightHand: 0.97, face: 0.99, durationMs: 4200, sizeKb: 130 };
 
 test("catálogo de la semilla: 10 frases, 111 entradas de vocabulario y deletreo", () => {
@@ -27,20 +38,23 @@ test("catálogo de la semilla: 10 frases, 111 entradas de vocabulario y deletreo
   assert.equal(db.entries.find((e) => e.id === "phr_urg_001")?.gloss, "TU NOMBRE ¿CUÁL?");
 });
 
-test("grabar, recortar, enviar y publicar como autor beta", () => {
+test("grabar, recortar, enviar y publicar como autor beta", async () => {
   const src = createMockSource(undefined, fixedNow);
-  const added = src.addSample({ entryId: "phr_urg_005", quality });
+  const added = await record(src, "phr_urg_005");
   assert.ok(added.ok);
   if (!added.ok) return;
   assert.equal(added.value.provenance, "beta");
-  const trimmed = src.trimSample(added.value.id, 200, 3800);
+  assert.deepEqual(await src.readTake(added.value.id), { ok: true, value: file.bytes });
+  assert.equal(src.trimSample(added.value.id, 200, 3800).ok, false); // el recorte de tomas grabadas es la Historia 1.5
+  const example = src.getState().db.samples.find((s) => s.state === "borrador" && !s.file) as Sample;
+  const trimmed = src.trimSample(example.id, 200, 1200);
   assert.ok(trimmed.ok);
   if (trimmed.ok) {
-    assert.notEqual(trimmed.value.path, added.value.path);
-    assert.equal(trimmed.value.quality.durationMs, 3600);
+    assert.notEqual(trimmed.value.path, example.path);
+    assert.equal(trimmed.value.quality.durationMs, 1000);
   }
-  assert.equal(src.trimSample(added.value.id, 0, 100).ok, false);
-  const sent = src.submitSample(added.value.id);
+  assert.equal(src.trimSample(example.id, 0, 100).ok, false);
+  const sent = await src.submitSample(added.value.id);
   assert.ok(sent.ok && sent.value.state === "validado_autor");
   const pub = src.publishVersion("pkg_urgencias", "minor", "Primera");
   assert.deepEqual(pub, { ok: true, value: "0.1.0-beta" });
@@ -48,14 +62,14 @@ test("grabar, recortar, enviar y publicar como autor beta", () => {
   assert.ok(log.includes("sample.trim") && log.includes("package.publish"));
 });
 
-test("doble revisión demo hasta arbitraje y decisión del Curador", () => {
+test("doble revisión demo hasta arbitraje y decisión del Curador", async () => {
   const src = createMockSource(undefined, fixedNow);
   src.signInAs("u_contrib");
-  const added = src.addSample({ entryId: "phr_urg_007", quality });
+  const added = await record(src, "phr_urg_007");
   assert.ok(added.ok);
   if (!added.ok) return;
   assert.equal(added.value.provenance, "demo");
-  assert.ok(src.submitSample(added.value.id).ok);
+  assert.ok((await src.submitSample(added.value.id)).ok);
   const scores = { configuracion: 4, movimiento: 4, ubicacion: 4, no_manual: 2, naturalidad: 4 };
   src.signInAs("u_interprete");
   assert.ok(reviewInbox(src.getState().db, src.getState().db.profiles[2]).some((s) => s.id === added.value.id));
@@ -74,7 +88,7 @@ test("doble revisión demo hasta arbitraje y decisión del Curador", () => {
 test("permisos de la fuente simulada", async () => {
   const src = createMockSource(undefined, fixedNow);
   src.signInAs("u_estudiante");
-  assert.equal(src.addSample({ entryId: "phr_urg_001", quality }).ok, false);
+  assert.equal((await record(src, "phr_urg_001")).ok, false);
   assert.equal(src.publishVersion("pkg_urgencias", "patch", "").ok, false);
   assert.equal(src.invite({ displayName: "X", email: "x@y.z", role: "student", signerProfile: "aprendiz" }).ok, false);
   const entry = src.getState().db.entries[0];
@@ -111,7 +125,7 @@ test("cuentas, roles y catálogo como Administrador", async () => {
   assert.deepEqual(src.getState().catalog, { origin: "ejemplo", status: "ready" });
 });
 
-test("consentimiento: firmar, revocar retira las tomas y bloquea grabar", () => {
+test("consentimiento: firmar, revocar retira las tomas y bloquea grabar", async () => {
   const src = createMockSource(undefined, fixedNow);
   src.signInAs("u_contrib");
   const consentId = src.getState().db.consents.find((c) => c.profileId === "u_contrib")?.id as string;
@@ -119,28 +133,29 @@ test("consentimiento: firmar, revocar retira las tomas y bloquea grabar", () => 
   const r = src.revokeConsent(consentId);
   assert.ok(r.ok && r.value > 0);
   assert.equal(src.revokeConsent(consentId).ok, false);
-  assert.equal(src.addSample({ entryId: "phr_urg_001", quality }).ok, false);
+  assert.equal((await record(src, "phr_urg_001")).ok, false);
   assert.equal(src.signConsent({ entrenamiento: false, publicacion_abierta: false, uso_comercial: false, video: false }).ok, false);
   assert.ok(src.signConsent({ entrenamiento: true, publicacion_abierta: false, uso_comercial: false, video: false }).ok);
-  assert.ok(src.addSample({ entryId: "phr_urg_001", quality }).ok);
+  assert.ok((await record(src, "phr_urg_001")).ok);
 });
 
-test("descartar y validaciones de toma", () => {
+test("descartar y validaciones de toma", async () => {
   const src = createMockSource(undefined, fixedNow);
-  assert.equal(src.submitSample("nada").ok, false);
-  assert.equal(src.discardSample("nada").ok, false);
+  assert.equal((await src.submitSample("nada")).ok, false);
+  assert.equal((await src.discardSample("nada")).ok, false);
   assert.equal(src.trimSample("nada", 0, 1000).ok, false);
   assert.equal(src.review("nada", { configuracion: 1, movimiento: 1, ubicacion: 1, no_manual: 1, naturalidad: 1 }, "aprobar", "").ok, false);
   assert.equal(src.arbitrate("nada", "aprobar").ok, false);
-  const added = src.addSample({ entryId: "phr_urg_001", quality });
+  const added = await record(src, "phr_urg_001");
   if (!added.ok) return assert.fail();
   src.signInAs("u_curador");
-  assert.equal(src.discardSample(added.value.id).ok, false);
-  assert.equal(src.submitSample(added.value.id).ok, false);
+  assert.equal((await src.discardSample(added.value.id)).ok, false);
+  assert.equal((await src.submitSample(added.value.id)).ok, false);
   src.signInAs("u_autor");
-  assert.ok(src.discardSample(added.value.id).ok);
+  assert.ok((await src.discardSample(added.value.id)).ok);
+  assert.equal((await src.readTake(added.value.id)).ok, false);
   const validated = src.getState().db.samples.find((s) => s.state === "validado_autor") as { id: string };
-  assert.equal(src.discardSample(validated.id).ok, false);
+  assert.equal((await src.discardSample(validated.id)).ok, false);
   assert.equal(src.trimSample(validated.id, 0, 1000).ok, false);
 });
 
@@ -187,4 +202,15 @@ test("tablero de cobertura sin tomas demo", () => {
 test("validación de correo sin expresión regular costosa", () => {
   assert.equal(isEmail("ana@demo.local"), true);
   for (const bad of ["", "ana", "@demo.local", "ana@demo", "ana@.local", "ana@demo.", "a b@demo.local", "a@b@c.d"]) assert.equal(isEmail(bad), false, bad);
+});
+
+test("si el equipo no puede guardar el archivo, la toma no aparece", async () => {
+  const broken = { ...createMemoryTakes(), put: () => Promise.reject(new Error("QuotaExceededError")), clear: () => Promise.reject(new Error("x")) };
+  const src = createMockSource(undefined, fixedNow, broken);
+  const before = src.getState().db.samples.length;
+  assert.equal((await record(src, "phr_urg_001")).ok, false);
+  assert.equal(src.getState().db.samples.length, before);
+  src.reset();
+  await src.loadSamples(null);
+  assert.deepEqual(src.getState().recording, { status: "ready", signerId: "u_autor" });
 });

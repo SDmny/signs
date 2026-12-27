@@ -13,12 +13,14 @@ interface Props {
   detection: DetectionStatus;
   precheck: Precheck | null;
   paused: boolean;
+  /** Hay una toma en extracción: es normal que el equipo vaya lento. */
+  extracting: boolean;
   lowLight: boolean;
   hasConsent: boolean;
 }
 
 /** Los cinco indicadores de E01-REQ-04, con qué hacer cuando uno está en rojo. */
-export function PrecheckPanel({ camera, device, detection, precheck, paused, lowLight, hasConsent }: Props) {
+export function PrecheckPanel({ camera, device, detection, precheck, paused, extracting, lowLight, hasConsent }: Props) {
   return (
     <Card>
       <h2 className="text-lg font-bold">Verificación previa</h2>
@@ -48,9 +50,12 @@ export function PrecheckPanel({ camera, device, detection, precheck, paused, low
               </li>
             ))}
           </ul>
-          {isSlow(precheck) && (
-            <Notice kind="warn" className="mt-3">Tu equipo va lento. Conecta la laptop a la corriente y cierra otras pestañas.</Notice>
-          )}
+          {isSlow(precheck) &&
+            (extracting ? (
+              <p className="mt-3 text-sm text-slate-600">La detección va más lenta mientras se extraen los puntos. Tu grabación no se afecta.</p>
+            ) : (
+              <Notice kind="warn" className="mt-3">Tu equipo va lento. Conecta la laptop a la corriente y cierra otras pestañas.</Notice>
+            ))}
           {lowLight && <Notice kind="warn" className="mt-3">Hay poca luz. Ilumina tu rostro de frente.</Notice>}
           {device && (
             <p className="mt-3 text-sm tabular-nums text-slate-600">

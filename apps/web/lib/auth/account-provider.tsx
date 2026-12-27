@@ -54,6 +54,14 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     if (role && canEnterStudio(role)) void source.loadCatalog();
   }, [role, source]);
 
+  // Tomas reales (Historia 1.4) solo para el autor: las demás cuentas podrán leer las suyas con la Historia 1.7.
+  const signedIn = state.mode === "signed-in" ? state.account : null;
+  const signerId = signedIn?.role === "admin" && !signedIn.isDemo ? signedIn.userId : null;
+  const accountKnown = signedIn !== null;
+  useEffect(() => {
+    if (accountKnown) void source.loadSamples(signerId);
+  }, [accountKnown, signerId, source]);
+
   return <AccountContext.Provider value={state}>{children}</AccountContext.Provider>;
 }
 
