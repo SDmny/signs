@@ -10,6 +10,7 @@ import type {
   Consent,
   Dialog,
   Entry,
+  Invitation,
   Package,
   PackageVersion,
   Profile,
@@ -24,6 +25,7 @@ export const BETA_REGION = "MX-BETA";
 
 export interface Db {
   profiles: Profile[];
+  invitations: (Invitation & { code: string })[];
   packages: Package[];
   entries: Entry[];
   variants: Variant[];
@@ -194,6 +196,7 @@ const profiles: Profile[] = [
     isDemo: false,
     email: "autor@beta.local",
     active: true,
+    institution: "Beta",
   },
   demo("u_curador", "Curador demo", "curator", "interprete"),
   demo("u_interprete", "Intérprete demo", "interpreter_validator", "interprete"),
@@ -213,6 +216,7 @@ function demo(id: string, displayName: string, role: Profile["role"], signerProf
     isDemo: true,
     email: `${id.slice(2)}@demo.local`,
     active: true,
+    institution: "Institución de ejemplo",
   };
 }
 
@@ -397,5 +401,5 @@ export function createSeed(): Db {
     { id: "a6", actorId: "u_sordo", action: "sample.review", entity: "toma demo", detail: "Rechazó una toma de ¿Dónde te duele?: pasa a Arbitraje", at: "2026-12-10T12:30:00.000Z" },
     { id: "a7", actorId: "u_autor", action: "package.publish", entity: "pv_1", detail: "Publicó Deletreo y números 0.0.1-beta", at: "2026-12-11T18:00:00.000Z" },
   ];
-  return { profiles, packages, entries, variants, samples, reviews, consents, packageVersions, audit, dialogs: [urgDialog] };
+  return { profiles, invitations: [], packages, entries, variants, samples, reviews, consents, packageVersions, audit, dialogs: [urgDialog] };
 }

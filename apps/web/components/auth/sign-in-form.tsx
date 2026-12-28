@@ -3,7 +3,8 @@
 import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button, Card, Notice } from "@/components/ui/primitives";
-import { authErrorMessage, safeNext } from "@/lib/auth/session.ts";
+import { homePath } from "@/lib/domain/permissions.ts";
+import { accountFromClaims, authErrorMessage, safeNext } from "@/lib/auth/session.ts";
 import { getBrowserClient } from "@/lib/supabase/browser";
 
 type Mode = "entrar" | "registrar";
@@ -13,7 +14,7 @@ type Mode = "entrar" | "registrar";
  * con invitación: lo decide la base (hook before_user_created), no esta pantalla.
  */
 export function SignInForm() {
-  const next = safeNext(useSearchParams().get("siguiente"));
+  const next = useSearchParams().get("siguiente");
   const [mode, setMode] = useState<Mode>("entrar");
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -55,16 +56,18 @@ export function SignInForm() {
     }
     // Navegación completa: el enrutador del cliente pudo guardar (prefetch) la redirección
     // a /ingresar de cuando no había sesión; recargar asegura que el proxy vea la cookie nueva.
-    globalThis.location.replace(next);
+    // Sin destino pedido, cada quien llega a su trabajo.
+    const { data: token } = await supabase.auth.getClaims();
+    globalThis.location.replace(safeNext(next, homePath(accountFromClaims(token?.claims)?.role ?? null)));
   };
 
   return (
     <Card>
-      <h1 className="text-2xl font-bold">{mode === "entrar" ? "Iniciar sesión" : "Crear cuenta con invitación"}</h1>
+      <h1 className="text-2xl font-bold">{mode === "entrar" ? "Iniciar sesión" : "Crear la cuenta de Administrador"}</h1>
       <p className="mt-1 text-slate-700">
         {mode === "entrar"
           ? "Entra con el correo con el que te invitaron."
-          : "Usa el correo con el que te invitaron y elige una contraseña de al menos 8 caracteres."}
+          : "Solo para la primera cuenta, la que se da de alta desde la base. Elige una contraseña de al menos 8 caracteres."}
       </p>
       <form onSubmit={(e) => void submit(e)} className="mt-5 flex flex-col gap-4">
         <label className="flex flex-col gap-1 font-semibold">
@@ -88,6 +91,7 @@ export function SignInForm() {
           {busy ? "Un momento…" : mode === "entrar" ? "Entrar" : "Crear cuenta"}
         </Button>
       </form>
+      {mode === "entrar" && <p className="mt-4 text-slate-700">¿Te invitaron y aún no tienes cuenta? Abre el enlace que te enviaron.</p>}
       <button
         type="button"
         onClick={() => {
@@ -96,7 +100,7 @@ export function SignInForm() {
         }}
         className="mt-4 text-teal-800 underline underline-offset-4"
       >
-        {mode === "entrar" ? "¿Te invitaron y aún no tienes cuenta? Créala aquí" : "Ya tengo cuenta: iniciar sesión"}
+        {mode === "entrar" ? "Crear la primera cuenta de Administrador" : "Ya tengo cuenta: iniciar sesión"}
       </button>
     </Card>
   );

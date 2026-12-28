@@ -146,10 +146,25 @@ try {
   await page.getByText("Repasadas hoy: 1").waitFor();
   ok("Se calificó una tarjeta con FSRS");
 
-  // 5. Vista de cámara: mano fuera de cuadro, permiso negado y nada sale del navegador (Historia 1.3).
+  // 5. Invitar y crear una cuenta de ejemplo con su enlace (Historia 1.7).
+  await as("Autor de la beta · Administrador");
+  await go("/studio/usuarios");
+  await page.getByRole("button", { name: "Invitar persona" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nombre").fill("Ana");
+  await dialog.getByLabel("Correo").fill("ana@demo.local");
+  await dialog.getByLabel("Rol").selectOption({ label: "Estudiante" });
+  await dialog.getByRole("button", { name: "Crear invitación" }).click();
+  const link = (await dialog.getByText(/\/invitacion#/).innerText()).match(/\/invitacion#\S+/)?.[0];
+  await go(link);
+  await page.getByRole("button", { name: "Crear cuenta y entrar" }).click();
+  await page.waitForURL(/\/sim$/);
+  ok("Una persona invitada creó su cuenta con el enlace y llegó al Simulador");
+
+  // 6. Vista de cámara: mano fuera de cuadro, permiso negado y nada sale del navegador (Historia 1.3).
   await checkCamera({ base: BASE, videos, ok });
 
-  // 6. Sin consentimiento no se graba (INV-7).
+  // 7. Sin consentimiento no se graba (INV-7).
   await checkNoConsent(browser, BASE);
   ok("Sin consentimiento vigente no se puede grabar");
 

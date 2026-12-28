@@ -18,7 +18,7 @@ Antes de subir cambios: `pnpm lint`, `pnpm typecheck` y `pnpm build`. La CI hace
 ## Modo demostración y modo conectado
 
 - **Sin** `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: modo demostración, como en el PR 7 (selector «Ver como», sin inicio de sesión).
-- **Con** ellas (en `.env.local`, ver `.env.example`): `proxy.ts` pide sesión en `/studio`, `/sim`, `/vocab` y `/admin`, `/ingresar` registra solo correos invitados y el encabezado muestra la cuenta, su rol y la marca «Cuenta demo». Prueba: `pnpm db:reset` en la raíz, `pnpm build` con las variables y `pnpm smoke:auth`.
+- **Con** ellas (en `.env.local`, ver `.env.example`): `proxy.ts` pide sesión en `/studio`, `/sim`, `/vocab`, `/cuenta` y `/admin`, `/invitacion` crea la cuenta de quien trae un enlace y el encabezado muestra la cuenta, su rol y la marca «Cuenta demo». Prueba: `pnpm db:reset` en la raíz, `pnpm build` con las variables y `pnpm smoke:auth`.
 - La identidad, el catálogo, las tomas y los paquetes de una cuenta de autor vienen de Supabase. Revisiones y simulador siguen con datos de ejemplo en `localStorage` hasta su historia.
 
 ## Cómo probar la demo
@@ -63,11 +63,12 @@ lib/supabase/  clientes de Supabase para el navegador
 | Simulado hoy | Se reemplaza con | Historia |
 | --- | --- | --- |
 | Cuentas «Ver como» | Supabase Auth con invitación y rol en el JWT (hecho, con variables de entorno) | 1.1 |
+| Usuarios y roles | `lib/data/accounts.ts` define `AccountsGateway`; con variables de entorno la cumple `lib/supabase/accounts-gateway.ts` con las funciones SQL de cuentas (hecho) | 1.7 |
 | Catálogo, ficha y video maestro | Tablas y bucket `reference/` de Supabase (hecho, con variables de entorno) | 1.2 |
 | Grabar, borradores y envío de tomas | Puntos reales con Holistic y codec `.lsm.json.gz` (hecho). Los borradores viven en IndexedDB; con variables de entorno, la fila va a la tabla `samples` y el archivo sube a Storage al enviarlo | 1.4 |
 | Recortar, retirar e historial de una toma | El recorte es otra toma con su propio archivo (`lib/capture/trim.ts`); con variables de entorno, usa `trim_sample`, `retire_sample` y `audit_log` (hecho) | 1.5 |
 | Publicar versiones de un paquete | `publish_package_version` elige las tomas y escribe el manifiesto; la app lo sube a `packages/` junto con `catalog.json` (hecho, con variables de entorno) | 1.6 |
-| Revisiones y cuentas en `localStorage` | Cada historia agrega su parte a `connected-source.ts` | 1.7 a 1.9 |
+| Revisiones, consentimiento y bitácora en `localStorage` | Cada historia agrega su parte a `connected-source.ts` | 1.8 y 1.9 |
 | Verificación previa de encuadre | MediaPipe en vivo con indicadores por capa, en `packages/capture` (hecho) | 1.3 |
 | Esqueleto sintético | Las tomas grabadas ya muestran sus puntos reales (hecho, 1.4); quedan sintéticas las de ejemplo y las del simulador | 2.x |
 | Resultado del reconocedor (panel de simulación) | ONNX Runtime Web + DTW (PC-04) | 2.2, 2.3 |

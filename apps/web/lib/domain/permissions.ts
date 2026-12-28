@@ -70,6 +70,33 @@ export const ROLES: readonly Role[] = [
   "student",
 ];
 
+/** A dónde llega cada quien al iniciar sesión: directo a su trabajo (Historia 1.7). */
+export function homePath(role: Role | null): string {
+  if (role === "student") return "/sim";
+  if (role === "interpreter_validator" || role === "deaf_validator") return "/studio/revision";
+  return "/studio";
+}
+
+/** Los renglones de la matriz, en palabras, para la pestaña «Qué puede cada rol» y para Mi cuenta. */
+export const CAPABILITY_LABEL: Record<Capability, string> = {
+  "accounts.manage": "Invitar, cambiar roles y desactivar",
+  "catalog.edit": "Editar el catálogo de señas",
+  "sample.record": "Grabar tomas propias",
+  "sample.view_others": "Ver tomas de otras personas",
+  "sample.review": "Revisar tomas con la rúbrica",
+  "sample.arbitrate": "Arbitrar desacuerdos",
+  "package.publish": "Publicar paquetes",
+  "audit.view": "Ver la bitácora",
+  "package.download": "Usar paquetes publicados y practicar",
+};
+export const CAPABILITIES = Object.keys(CAPABILITY_LABEL) as Capability[];
+
+/** Lo que se lee en cada celda. Quien revisa ve tomas ajenas, pero solo las que le asignan. */
+export function permissionText(role: Role, capability: Capability): "Sí" | "No" | "Solo su bandeja" {
+  if (can(role, capability)) return "Sí";
+  return capability === "sample.view_others" && can(role, "sample.review") ? "Solo su bandeja" : "No";
+}
+
 /** El Studio es para quien graba, revisa o administra; el estudiante no entra. */
 export function canEnterStudio(role: Role): boolean {
   return role !== "student";

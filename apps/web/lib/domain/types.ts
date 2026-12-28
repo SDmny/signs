@@ -69,6 +69,20 @@ export interface Profile {
   /** Correo ficticio de la cuenta de demostración (nunca uno real). */
   email: string;
   active: boolean;
+  /** De dónde viene la persona. Solo sirve para filtrar y contar (Historia 1.7). */
+  institution: string | null;
+}
+
+/** Invitación que la persona todavía no usa. */
+export interface Invitation {
+  email: string;
+  displayName: string;
+  role: Role;
+  signerProfile: SignerProfile;
+  institution: string | null;
+  isDemo: boolean;
+  /** Hasta cuándo sirve su enlace; null si se creó con acceso directo a la base. */
+  expiresAt: string | null;
 }
 
 export interface Package {

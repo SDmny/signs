@@ -10,9 +10,12 @@
 // validarla su archivo llega a Storage. Historia 1.5: la recorta, valida el recorte, ve los dos
 // cambios en su historial y retira la original. Historia 1.6: publica 0.0.1-beta
 // (la CI la exporta después con ml/). Una cuenta demo de Curador lee el catálogo pero no lo edita.
+// Historia 1.7: invita desde la app, la persona crea su cuenta con el enlace y el Administrador
+// la administra (smoke-accounts.mjs).
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { startHarness } from "./harness.mjs";
+import { checkAccounts, signOut } from "./smoke-accounts.mjs";
 import { calibrate, checkDeviceTakes, finishedTakes, markFluidInDatabase, recordTake, trimTake, turnOnCamera } from "./smoke-recording.mjs";
 import { personVideos } from "./test-person.mjs";
 import { testMp4 } from "./test-video.mjs";
@@ -52,7 +55,7 @@ try {
   ok("Sin sesión, /studio lleva a /ingresar");
 
   // 2. Registro sin invitación: la base lo rechaza.
-  await page.getByRole("button", { name: /Créala aquí/ }).click();
+  await page.getByRole("button", { name: "Crear la primera cuenta de Administrador" }).click();
   await fill(`sin-invitacion-${Date.now()}@ejemplo.local`);
   await page.getByRole("button", { name: "Crear cuenta" }).click();
   await page.getByText("Esta dirección no tiene invitación").waitFor();
@@ -73,8 +76,7 @@ try {
   ok("El Studio pide permiso de cámara y lo recibe");
 
   // 5. Cerrar sesión y volver a entrar con contraseña.
-  await page.getByRole("button", { name: "Cerrar sesión" }).click();
-  await page.waitForURL(/\/ingresar/);
+  await signOut(page);
   await page.goto(`${BASE}/studio`);
   await page.waitForURL(/\/ingresar/);
   await fill("autor@beta.local");
@@ -197,10 +199,12 @@ try {
   if (samples.length !== 1 || !/^[0-9a-f]{64}$/.test(samples[0].sha256)) throw new Error("El manifiesto no lista la toma con su sha256");
   ok("El autor publicó 0.0.1-beta: manifiesto y catálogo en Storage, y la versión sigue ahí al recargar");
 
-  // 16. El Curador demo lee el catálogo real, pero no lo edita.
-  await page.getByRole("button", { name: "Cerrar sesión" }).click();
-  await page.waitForURL(/\/ingresar/);
-  await page.getByRole("button", { name: /Créala aquí/ }).click();
+  // 16. Invitar con enlace, crear la cuenta y administrarla (Historia 1.7).
+  await checkAccounts({ browser, page, base: BASE, password: PASSWORD, ok, errors });
+
+  // 17. El Curador demo lee el catálogo real, pero no lo edita.
+  await signOut(page);
+  await page.getByRole("button", { name: "Crear la primera cuenta de Administrador" }).click();
   await fill("curador@demo.local");
   await page.getByRole("button", { name: "Crear cuenta" }).click();
   await page.waitForURL(/\/studio$/);
@@ -208,16 +212,17 @@ try {
   if (await page.getByRole("link", { name: "Nueva entrada" }).count()) throw new Error("La cuenta demo no debe editar el catálogo");
   ok("El Curador demo ve el catálogo sin botones para editarlo");
 
-  // 17. Una cuenta demo muestra su marca y su rol.
-  await page.getByRole("button", { name: "Cerrar sesión" }).click();
-  await page.waitForURL(/\/ingresar/);
-  await page.getByRole("button", { name: /Créala aquí/ }).click();
+  // 18. Una cuenta demo muestra su marca y su rol; el Estudiante llega directo al Simulador.
+  await signOut(page);
+  await page.getByRole("button", { name: "Crear la primera cuenta de Administrador" }).click();
   await fill("estudiante@demo.local");
   await page.getByRole("button", { name: "Crear cuenta" }).click();
-  await page.waitForURL(/\/studio$/);
+  await page.waitForURL(/\/sim$/);
   await page.getByText("Cuenta demo").waitFor();
   await page.getByTestId("rol-de-la-cuenta").filter({ hasText: "Estudiante" }).waitFor();
-  ok("La cuenta demo de estudiante muestra su marca y su rol");
+  await page.goto(`${BASE}/studio/tomas`);
+  await page.waitForURL(/\/sim$/);
+  ok("La cuenta demo de estudiante muestra su marca, llega al Simulador y no entra al Studio");
 
   if (errors.length) throw new Error(`Errores en la página:\n${errors.join("\n")}`);
   console.log("Prueba de humo de cuentas completa.");

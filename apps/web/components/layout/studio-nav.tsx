@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useAccount } from "@/lib/auth/account-provider";
+import { useAccount, useIsDemoAccount } from "@/lib/auth/account-provider";
 import { useAppState, useMe } from "@/lib/data/provider";
 import { can, canEnterStudio, ROLE_DESCRIPTION, ROLE_LABEL, type Capability } from "@/lib/domain/permissions.ts";
 import { reviewInbox } from "@/lib/studio/selectors.ts";
@@ -19,6 +19,7 @@ interface Item {
 export function StudioShell({ children }: { children: ReactNode }) {
   const me = useMe();
   const demo = useAccount().mode === "demo";
+  const isDemoAccount = useIsDemoAccount();
 
   if (!canEnterStudio(me.role)) {
     return (
@@ -35,6 +36,12 @@ export function StudioShell({ children }: { children: ReactNode }) {
   }
 
   return (
+    <>
+      {isDemoAccount && (
+        <p className="border-b border-violet-200 bg-violet-50 py-2 text-violet-950">
+          <span className="mx-auto block max-w-7xl px-4"><strong>Estás en una cuenta demo.</strong> Lo que grabes se marca como demo y nunca se publica.</span>
+        </p>
+      )}
     <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 px-4 py-4 lg:flex-row lg:gap-6 lg:py-6">
       <aside className="lg:w-60 lg:shrink-0">
         {/* En el celular el rol ya está en el encabezado: el menú deja el espacio al contenido. */}
@@ -51,6 +58,7 @@ export function StudioShell({ children }: { children: ReactNode }) {
       </aside>
       <main className="min-w-0 flex-1">{children}</main>
     </div>
+    </>
   );
 }
 

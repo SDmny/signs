@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { useAppState, useMe, useSource } from "@/lib/data/provider";
 import { ROLE_LABEL, canEnterStudio } from "@/lib/domain/permissions.ts";
 import { signOut, useAccount } from "@/lib/auth/account-provider";
+import type { Account } from "@/lib/auth/session.ts";
 import { BetaBadge } from "./beta-badge";
 
 const MODULES = [
@@ -78,15 +79,46 @@ function AccountControls() {
   return (
     <div className="flex items-center gap-3 text-sm text-slate-700">
       {account.isDemo && <span className="rounded-full bg-violet-100 px-2 py-0.5 font-semibold text-violet-900 ring-1 ring-violet-300">Cuenta demo</span>}
-      <span>
-        <span className="font-semibold text-slate-900">{account.email}</span>
-        {" · "}
-        <span data-testid="rol-de-la-cuenta">{account.role ? ROLE_LABEL[account.role] : "Sin rol"}</span>
-      </span>
-      <button type="button" onClick={() => void signOut().then(() => globalThis.location.replace("/ingresar"))} className="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold text-slate-800 hover:bg-slate-100">
-        Cerrar sesión
-      </button>
+      <AccountMenu account={account} />
     </div>
+  );
+}
+
+function AccountMenu({ account }: { account: Account }) {
+  const menu = useRef<HTMLDetailsElement>(null);
+  const close = () => menu.current?.removeAttribute("open");
+  // <details> no se cierra solo: se cierra con Escape o al salir de él, con el ratón o con el teclado.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !menu.current?.open) return;
+      close();
+      menu.current.querySelector("summary")?.focus();
+    };
+    const onPointer = (e: PointerEvent) => {
+      if (!menu.current?.contains(e.target as Node)) close();
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, []);
+  const item = "block w-full rounded-lg px-3 py-2.5 text-left text-base text-slate-900 hover:bg-slate-100";
+  return (
+    <details ref={menu} className="relative" onBlur={(e) => e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node) && close()}>
+      <summary aria-label="Mi cuenta" className="flex cursor-pointer list-none items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+        <span className="max-w-48 truncate font-semibold text-slate-900">{account.displayName ?? account.email}</span>
+        <span data-testid="rol-de-la-cuenta">{account.role ? ROLE_LABEL[account.role] : "Sin rol"}</span>
+        <span aria-hidden>▾</span>
+      </summary>
+      <div className="absolute right-0 z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl bg-white p-2 shadow-lg ring-1 ring-slate-200">
+        <p className="mb-1 truncate border-b border-slate-200 px-3 py-2 text-slate-600">{account.email}</p>
+        <Link href="/cuenta#nombre" onClick={close} className={item}>Cambiar mi nombre</Link>
+        <Link href="/cuenta#rol" onClick={close} className={item}>Qué puedo hacer con mi rol</Link>
+        <button type="button" onClick={() => void signOut().then(() => globalThis.location.replace("/ingresar"))} className={item}>Cerrar sesión</button>
+      </div>
+    </details>
   );
 }
 
