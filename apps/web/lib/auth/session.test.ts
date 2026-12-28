@@ -26,8 +26,8 @@ test("la cuenta sale de los claims del hook; un rol desconocido o null no da per
 });
 
 test("rutas que piden sesión", () => {
-  for (const p of ["/studio", "/studio/grabar/x", "/sim", "/vocab/mazo", "/admin"]) assert.ok(needsSession(p), p);
-  for (const p of ["/", "/ingresar", "/acerca", "/studioso"]) assert.ok(!needsSession(p), p);
+  for (const p of ["/studio", "/studio/grabar/x", "/sim", "/vocab/mazo", "/admin", "/cuenta"]) assert.ok(needsSession(p), p);
+  for (const p of ["/", "/ingresar", "/invitacion", "/acerca", "/studioso"]) assert.ok(!needsSession(p), p);
 });
 
 test("solo se vuelve a rutas internas después de iniciar sesión", () => {
@@ -44,6 +44,7 @@ test("errores de Auth en español", () => {
   assert.equal(authErrorMessage({ message: "Invalid login credentials", code: "invalid_credentials" }), "Correo o contraseña incorrectos.");
   assert.match(authErrorMessage({ code: "user_already_exists" }) ?? "", /ya existe/);
   assert.match(authErrorMessage({ code: "weak_password" }) ?? "", /8 caracteres/);
+  assert.match(authErrorMessage({ code: "user_banned" }) ?? "", /desactivada/);
   assert.match(authErrorMessage({ status: 429 }) ?? "", /Espera/);
   assert.match(authErrorMessage({ message: "fetch failed" }) ?? "", /conexión/);
 });

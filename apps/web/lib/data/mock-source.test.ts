@@ -1,11 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createMockSource, isEmail, STORAGE_KEY, type DataSource, type KeyValueStorage } from "./mock-source.ts";
+import { createMockSource, isEmail, STORAGE_KEY, type DataSource, type KeyValueStorage, type NewInvitation } from "./mock-source.ts";
 import { createMemoryTakes } from "../capture/device-takes.ts";
 import { syntheticTakeFile } from "../capture/test-take.ts";
 import { createSeed, slug } from "./seed.ts";
 import type { Sample } from "../domain/types.ts";
 import { coverage, reviewInbox, totals, countByState, samplesOf, reviewsOf } from "../studio/selectors.ts";
+
+const ana: NewInvitation = { displayName: "Ana", email: "ana@demo.local", role: "contributor", signerProfile: "sordo", institution: "Beta", isDemo: true };
 
 const fixedNow = () => new Date("2026-12-12T12:00:00.000Z");
 
@@ -104,7 +106,7 @@ test("permisos de la fuente simulada", async () => {
   src.signInAs("u_estudiante");
   assert.equal((await record(src, "phr_urg_001")).ok, false);
   assert.equal((await src.publishVersion("pkg_urgencias", "patch", "")).ok, false);
-  assert.equal(src.invite({ displayName: "X", email: "x@y.z", role: "student", signerProfile: "aprendiz" }).ok, false);
+  assert.equal(src.invite(ana).ok, false);
   const entry = src.getState().db.entries[0];
   assert.equal((await src.saveEntry(entry)).ok, false);
   src.signInAs("nadie");
@@ -113,17 +115,33 @@ test("permisos de la fuente simulada", async () => {
 
 test("cuentas, roles y catálogo como Administrador", async () => {
   const src = createMockSource(undefined, fixedNow);
-  assert.equal(src.invite({ displayName: "", email: "malo", role: "student", signerProfile: "aprendiz" }).ok, false);
-  const inv = src.invite({ displayName: "Ana", email: "ana@demo.local", role: "contributor", signerProfile: "sordo" });
-  assert.ok(inv.ok);
-  if (!inv.ok) return;
-  assert.equal(src.invite({ displayName: "Ana", email: "ana@demo.local", role: "student", signerProfile: "aprendiz" }).ok, false);
-  assert.ok(src.setRole(inv.value.id, "deaf_validator").ok);
-  assert.equal(src.setRole("u_autor", "student").ok, false);
-  assert.ok(src.setActive(inv.value.id, false).ok);
+  assert.equal(src.invite({ ...ana, email: "malo" }).ok, false);
+  assert.ok(src.invite(ana).ok);
+  assert.equal(src.invite(ana).ok, false); // ya tiene una invitación pendiente
+  const renewed = src.renewInvitation(ana.email);
+  assert.ok(renewed.ok);
+  if (!renewed.ok) return;
+  assert.ok(src.acceptInvitation(renewed.value, "Ana López").ok);
+  assert.equal(src.acceptInvitation(renewed.value, "Otra").ok, false); // el enlace es de un solo uso
+  const account = src.getState().db.profiles.find((p) => p.email === ana.email);
+  assert.deepEqual([account?.displayName, account?.role, account?.institution, account?.isDemo], ["Ana López", "contributor", "Beta", true]);
+  assert.equal(src.getState().session.userId, account?.id); // entra al crear su cuenta
+  const id = account?.id ?? "";
+  assert.equal(src.updateAccount(id, "admin", "").ok, false); // un Contribuidor no se cambia el rol
+
+  src.signInAs("u_autor");
+  assert.equal(src.invite(ana).ok, false); // ya tiene cuenta
+  assert.ok(src.updateAccount(id, "deaf_validator", " Otra ").ok);
+  assert.equal(src.getState().db.profiles.find((p) => p.id === id)?.institution, "Otra");
+  assert.equal(src.updateAccount("u_autor", "student", "Beta").ok, false);
+  assert.ok(src.setActive(id, false).ok);
   assert.equal(src.setActive("u_autor", false).ok, false);
-  src.signInAs(inv.value.id);
-  assert.equal(src.getState().session.userId, "u_autor");
+  src.signInAs(id);
+  assert.equal(src.getState().session.userId, "u_autor"); // desactivada no entra
+  assert.ok(src.invite({ ...ana, email: "luis@demo.local" }).ok);
+  assert.ok(src.cancelInvitation("luis@demo.local").ok);
+  assert.equal(src.cancelInvitation("luis@demo.local").ok, false);
+  assert.equal(src.renewInvitation("luis@demo.local").ok, false);
 
   const entry = { ...src.getState().db.entries[0], id: "phr_nueva", spanish: "¿Te duele al respirar?", gloss: "TÚ RESPIRAR DOLOR" };
   assert.ok((await src.saveEntry(entry)).ok);

@@ -107,7 +107,9 @@ La base guarda metadatos, estados y relaciones; los landmarks y videos viven en 
 
 | Tabla | Contenido principal |
 |---|---|
-| `profiles` | Usuario: nombre visible, perfil de señante (sordo, intérprete, aprendiz, autor beta), región, mano dominante, `is_demo` |
+| `profiles` | Usuario: nombre visible, perfil de señante (sordo, intérprete, aprendiz, autor beta), región, mano dominante, institución, `is_demo`, activa o no |
+| `institutions` | Nombre de cada institución. Solo se anota en la cuenta para filtrar y contar: no limita lo que se ve |
+| `invitations` | Correo, rol, perfil, institución y `is_demo` de quien aún no tiene cuenta, con el sha256 del código de su enlace y su vencimiento (7 días) |
 | `user_roles` | Usuario y rol: `admin`, `curator`, `interpreter_validator`, `deaf_validator`, `contributor`, `student` |
 | `role_permissions` | Rol y permiso, por ejemplo `sample.review` o `package.publish` |
 | `consents` | Versión del texto, alcances (entrenamiento, publicación abierta, uso comercial, video), firma y revocación |
@@ -153,6 +155,8 @@ Cada función escribe en `audit_log` dentro de la misma transacción.
 | Descargar paquetes publicados y modelos | Sí | Sí | Sí | Sí | Sí | Sí |
 
 Los videos maestros de paquetes publicados se sirven con URLs firmadas de vida corta y cada firma queda en la bitácora. Las cuentas `is_demo` solo ven y generan datos `demo`, que ninguna función de publicación acepta.
+
+Desde la Historia 1.7 la matriz está completa en las políticas, con una prueba pgTAP por celda. «Solo en su bandeja» devuelve 0 filas hasta que la Historia 1.8 cree las asignaciones. Descargar un paquete publicado da acceso a su manifiesto y su modelo, no a los archivos de las tomas. Las cuentas se administran solo con funciones que dejan bitácora: `create_invitation`, `renew_invitation`, `cancel_invitation`, `update_account` y `set_account_active` (esta también cierra las sesiones y bloquea la cuenta en Auth). Siempre queda al menos un Administrador activo que no es demo.
 
 ## Formato del archivo de toma
 

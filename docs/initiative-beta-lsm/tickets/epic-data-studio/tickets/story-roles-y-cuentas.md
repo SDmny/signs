@@ -10,7 +10,7 @@ context:
   - docs/initiative-beta-lsm/arch-spine-beta-lsm/arch-spine-beta-lsm.md
   - docs/initiative-beta-lsm/tickets/epic-pruebas-de-concepto/tickets/spike-pc-05-roles-con-supabase.md
 after: [1]
-refined: false
+refined: true
 hitl: false
 risk: high
 ---
@@ -60,3 +60,8 @@ Verify: `supabase test db` pasa una prueba por rol con intentos prohibidos; una 
 ## Notes
 
 - Decision: 2026-12-09 — PC-05: el rol sale de `invitations` (nunca de `user_metadata`), un rol por cuenta, `is_demo` viaja en el JWT con una política restrictiva. Desactivar una cuenta también la bloquea en Auth (`ban_duration`) para que no renueve su token; quitar el rol no basta.
+- Decision: 2026-12-28 — (SD) Usuarios y roles es una lista con pestañas (Personas, Invitaciones pendientes, Qué puede cada rol) y cada persona se abre en su ficha.
+- Decision: 2026-12-28 — (SD) La app da un enlace personal y SD lo envía; no hay correo automático. Es de un solo uso, vence en 7 días y la base guarda solo el sha256 de su código. Con «Confirm email» apagado, esto evita que alguien se registre con un correo invitado que no es suyo.
+- Decision: 2026-12-28 — (SD) La institución solo se anota en la cuenta, para filtrar y contar; no separa datos.
+- Decision: 2026-12-28 — Las cuentas nuevas son demo salvo que se elija «Real», y eso no cambia después. Desactivar corta el acceso de inmediato; un rol nuevo aplica al renovarse el token (una hora como máximo).
+- Límite conocido: una cuenta invitada todavía no puede grabar con Supabase, porque la pantalla para firmar el consentimiento llega con la Historia 1.9. La toma `demo` se prueba con pgTAP.

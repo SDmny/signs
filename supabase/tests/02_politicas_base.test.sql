@@ -1,8 +1,8 @@
--- Historia 1.1 · Políticas base: solo admin hasta la Historia 1.7 (INV-5) y demo aislada.
+-- Historia 1.1 · Políticas base (INV-5) y demo aislada. La matriz por rol se prueba en 07_matriz_de_permisos.test.sql.
 -- El catálogo (packages, entries, entry_signs, variants, reference/) se prueba en 03_catalogo.test.sql.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(29);
+select plan(20);
 
 delete from public.invitations;
 delete from auth.users;
@@ -65,21 +65,8 @@ insert into public.models (kind, version, package_version_id, norm_version, feat
 -- 1. Todas las tablas tienen RLS ------------------------------------------------------
 select is((select count(*)::int from pg_tables where schemaname = 'public' and not rowsecurity), 0,
   'todas las tablas de public tienen RLS activo');
-select is((select count(*)::int from pg_tables where schemaname = 'public'), 16,
-  '15 tablas de la arquitectura más invitations');
-
--- 2. Un curator ve 0 filas de lo que abre la 1.7 (el catálogo se abrió en la 1.2: ver 03_catalogo) --
-select pg_temp.login('curador@beta.test');
-set local role authenticated;
-select is((select count(*)::int from public.consents), 0, 'curator: consents, 0 filas');
-select is((select count(*)::int from public.samples), 0, 'curator: samples, 0 filas');
-select is((select count(*)::int from public.reviews), 0, 'curator: reviews, 0 filas');
-select is((select count(*)::int from public.dialogs), 0, 'curator: dialogs, 0 filas');
-select is((select count(*)::int from public.package_versions), 0, 'curator: package_versions, 0 filas');
-select is((select count(*)::int from public.package_version_samples), 0, 'curator: package_version_samples, 0 filas');
-select is((select count(*)::int from public.models), 0, 'curator: models, 0 filas');
-select is((select count(*)::int from public.audit_log), 0, 'curator: audit_log, 0 filas');
-reset role;
+select is((select count(*)::int from pg_tables where schemaname = 'public'), 17,
+  '15 tablas de la arquitectura más invitations e institutions');
 
 -- 3. El admin ve todo ------------------------------------------------------------------
 select pg_temp.login('admin@beta.test');
@@ -115,19 +102,15 @@ select throws_ok($$ select count(*) from public.samples $$, '42501', null, 'anon
 select throws_ok($$ select count(*) from public.invitations $$, '42501', null, 'anon no lee invitaciones');
 reset role;
 
--- 7. Storage: cuatro buckets privados; solo admin ---------------------------------------
+-- 7. Storage: cuatro buckets privados ---------------------------------------
 select is((select count(*)::int from storage.buckets where id in ('samples', 'reference', 'packages', 'models') and not public), 4,
   'los cuatro buckets existen y son privados');
 select is((select allowed_mime_types from storage.buckets where id = 'samples'), array['application/gzip'],
   'samples solo acepta application/gzip (PC-04, hallazgo 7)');
 insert into storage.objects (bucket_id, name) values ('samples', 'x/a1.lsm.json.gz');
-select pg_temp.login('curador@beta.test');
-set local role authenticated;
-select is((select count(*)::int from storage.objects where bucket_id = 'samples'), 0, 'curator no ve archivos de samples');
-reset role;
 select pg_temp.login('admin@beta.test');
 set local role authenticated;
-select is((select count(*)::int from storage.objects where bucket_id = 'samples'), 1, 'admin sí');
+select is((select count(*)::int from storage.objects where bucket_id = 'samples'), 1, 'admin ve el archivo de una toma');
 reset role;
 
 select * from finish();

@@ -1,92 +1,100 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { NoAccess } from "@/components/layout/studio-nav";
-import { Badge, Button, Card, Notice, PageHeader } from "@/components/ui/primitives";
-import { useAppState, useMe, useSource } from "@/lib/data/provider";
-import { can, ROLE_DESCRIPTION, ROLE_LABEL, ROLES } from "@/lib/domain/permissions.ts";
-import type { Role, SignerProfile } from "@/lib/domain/types.ts";
+import { Button, EmptyState, Notice, PageHeader } from "@/components/ui/primitives";
+import { useAccount, useAccountsGateway, useIsDemoAccount } from "@/lib/auth/account-provider";
+import type { AccountsGateway, AccountsSnapshot } from "@/lib/data/accounts.ts";
+import { useMe } from "@/lib/data/provider";
+import { can } from "@/lib/domain/permissions.ts";
+import { AccountList } from "./account-list";
+import { InviteDialog, type InviteStep } from "./invite-dialog";
+import { PendingInvitations } from "./pending-invitations";
+import { RoleMatrix } from "./role-matrix";
 
-const SIGNER_LABEL: Record<SignerProfile, string> = { sordo: "Persona sorda", interprete: "Intérprete", aprendiz: "Aprendiz", autor_beta: "Autor de la beta" };
+const TABS = ["personas", "invitaciones", "permisos"] as const;
+type Tab = (typeof TABS)[number];
 
 export function Users() {
-  const { db } = useAppState();
   const me = useMe();
-  const source = useSource();
-  const [form, setForm] = useState({ displayName: "", email: "", role: "contributor" as Role, signerProfile: "aprendiz" as SignerProfile });
-  const [message, setMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
-  if (!can(me.role, "accounts.manage")) return <NoAccess what="administrar cuentas" />;
+  const account = useAccount();
+  const isDemo = useIsDemoAccount();
+  if (account.mode === "loading") return <p className="text-slate-600">Cargando…</p>;
+  // La cuenta de ejemplo del mismo rol se elige un instante después: manda el rol de la sesión.
+  const role = account.mode === "signed-in" ? account.account.role : me.role;
+  if (!role || isDemo || !can(role, "accounts.manage")) return <NoAccess what="administrar cuentas" />;
+  return <UsersPanel myId={account.mode === "signed-in" ? account.account.userId : me.id} />;
+}
 
-  const report = (r: { ok: true } | { ok: false; error: string }, text: string) => setMessage(r.ok ? { kind: "success", text } : { kind: "error", text: r.error });
+function UsersPanel({ myId }: { myId: string }) {
+  const gateway = useAccountsGateway();
+  const [data, setData] = useState<AccountsSnapshot | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("personas");
+  const [invite, setInvite] = useState<InviteStep | null>(null);
 
-  const invite = (e: FormEvent) => {
-    e.preventDefault();
-    const r = source.invite(form);
-    report(r, `Invitación enviada a ${form.email}. En la beta real llega por correo y solo esa cuenta puede registrarse.`);
-    if (r.ok) setForm({ ...form, displayName: "", email: "" });
+  const apply = useCallback((result: Awaited<ReturnType<AccountsGateway["load"]>>) => {
+    if (result.ok) setData(result.value);
+    setError(result.ok ? null : result.error);
+  }, []);
+  const reload = useCallback(async () => apply(await gateway.load()), [gateway, apply]);
+  useEffect(() => {
+    let current = true;
+    void gateway.load().then((result) => current && apply(result));
+    return () => {
+      current = false;
+    };
+  }, [gateway, apply]);
+
+  const label: Record<Tab, string> = {
+    personas: "Personas",
+    invitaciones: `Invitaciones pendientes${data ? ` (${data.invitations.length})` : ""}`,
+    permisos: "Qué puede cada rol",
   };
 
   return (
     <>
-      <PageHeader title="Usuarios y roles" description="Solo se registra quien recibe invitación. Cada cuenta tiene un rol, y los permisos los aplica la base de datos, no la pantalla." />
-      {message && <Notice kind={message.kind} className="mb-4">{message.text}</Notice>}
-      <div className="grid gap-6 xl:grid-cols-[3fr_2fr]">
-        <Card className="p-0">
-          <ul className="divide-y divide-slate-100">
-            {db.profiles.map((p) => (
-              <li key={p.id} className={`flex flex-wrap items-center gap-3 px-5 py-3 ${p.active ? "" : "opacity-60"}`}>
-                <div className="min-w-48 flex-1">
-                  <p className="font-semibold">{p.displayName} {p.id === me.id && <span className="text-sm text-slate-600">(tú)</span>}</p>
-                  <p className="text-sm text-slate-600">{p.email} · {SIGNER_LABEL[p.signerProfile]} · {p.region}</p>
-                </div>
-                {p.isDemo && <Badge tone="violet">Demo</Badge>}
-                {!p.active && <Badge tone="rose">Desactivada</Badge>}
-                <label className="sr-only" htmlFor={`role-${p.id}`}>Rol de {p.displayName}</label>
-                <select
-                  id={`role-${p.id}`}
-                  value={p.role}
-                  disabled={p.id === me.id}
-                  onChange={(e) => report(source.setRole(p.id, e.target.value as Role), `${p.displayName} ahora es ${ROLE_LABEL[e.target.value as Role]}.`)}
-                  className="rounded-lg border border-slate-300 bg-white px-2 py-1.5"
-                >
-                  {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
-                </select>
-                {p.id !== me.id && (
-                  <Button variant="ghost" className="px-2 py-1" onClick={() => report(source.setActive(p.id, !p.active), `${p.displayName} ${p.active ? "desactivada" : "reactivada"}.`)}>
-                    {p.active ? "Desactivar" : "Reactivar"}
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </Card>
-        <div className="flex flex-col gap-6">
-          <Card>
-            <h2 className="text-lg font-bold">Invitar</h2>
-            <form onSubmit={invite} className="mt-3 flex flex-col gap-3">
-              <label className="text-sm font-semibold">Nombre
-                <input value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base font-normal" />
-              </label>
-              <label className="text-sm font-semibold">Correo
-                <input type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base font-normal" placeholder="persona@ejemplo.org" />
-              </label>
-              <label className="text-sm font-semibold">Rol
-                <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base font-normal">
-                  {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
-                </select>
-                <span className="mt-1 block font-normal text-slate-600">{ROLE_DESCRIPTION[form.role]}</span>
-              </label>
-              <label className="text-sm font-semibold">Perfil de señante
-                <select value={form.signerProfile} onChange={(e) => setForm({ ...form, signerProfile: e.target.value as SignerProfile })} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base font-normal">
-                  {(["sordo", "interprete", "aprendiz"] as const).map((s) => <option key={s} value={s}>{SIGNER_LABEL[s]}</option>)}
-                </select>
-              </label>
-              <Button type="submit">Enviar invitación</Button>
-              <p className="text-sm text-slate-600">En la beta toda cuenta nueva se marca como demo. Para invitar al DIF hará falta un correo SMTP propio (PC-05).</p>
-            </form>
-          </Card>
-        </div>
+      <PageHeader
+        title="Usuarios y roles"
+        description="Solo se registra quien recibe invitación. Cada cuenta tiene un rol."
+        actions={<Button disabled={!data} onClick={() => setInvite({ step: "form" })}>Invitar persona</Button>}
+      />
+      <div role="group" aria-label="Secciones" className="mb-5 flex gap-1 overflow-x-auto border-b border-slate-300">
+        {TABS.map((t) => (
+          <button
+            key={t}
+            type="button"
+            aria-pressed={tab === t}
+            onClick={() => setTab(t)}
+            className={`min-h-11 whitespace-nowrap border-b-3 px-4 font-semibold focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-teal-600 ${tab === t ? "border-teal-700 text-teal-900" : "border-transparent text-slate-600 hover:text-slate-900"}`}
+          >
+            {label[t]}
+          </button>
+        ))}
       </div>
+      {error && (
+        <Notice kind="error" className="mb-4">
+          {error} <button type="button" className="font-semibold underline" onClick={() => void reload()}>Reintentar</button>
+        </Notice>
+      )}
+      {tab === "permisos" && <RoleMatrix />}
+      {tab !== "permisos" && !data && !error && <p className="text-slate-600">Cargando…</p>}
+      {tab === "personas" && data && <AccountList data={data} myId={myId} onChange={reload} />}
+      {tab === "invitaciones" && data && (
+        data.invitations.length === 0 ? (
+          <EmptyState title="No hay invitaciones pendientes">Cuando invites a alguien, aparecerá aquí hasta que cree su cuenta.</EmptyState>
+        ) : (
+          <PendingInvitations invitations={data.invitations} onChange={reload} onRenewed={(ready) => setInvite({ step: "ready", ...ready })} />
+        )
+      )}
+      {invite && data && (
+        <InviteDialog
+          initial={invite}
+          institutions={data.institutions}
+          onClose={() => setInvite(null)}
+          onCreated={() => void reload()}
+        />
+      )}
     </>
   );
 }

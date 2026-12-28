@@ -23,11 +23,13 @@ import type {
   ConsentScopes,
   Decision,
   Entry,
+  Invitation,
   Profile,
   Review,
   RubricDimension,
   Sample,
 } from "../domain/types.ts";
+import { ROLE_LABEL } from "../domain/permissions.ts";
 import { trimText } from "../format.ts";
 import { validateEntry, videoProblem, type VideoFile } from "../domain/entry-rules.ts";
 import { createMemoryTakes, type DeviceTake, type TakeFileInfo, type TakeStore } from "../capture/device-takes.ts";
@@ -79,6 +81,15 @@ export interface SampleEvent {
   text: string;
 }
 
+export interface NewInvitation {
+  displayName: string;
+  email: string;
+  role: Profile["role"];
+  signerProfile: Profile["signerProfile"];
+  institution: string;
+  isDemo: boolean;
+}
+
 export interface DataSource {
   getState(): State;
   subscribe(listener: () => void): () => void;
@@ -117,9 +128,14 @@ export interface DataSource {
   uploadVersions(): Promise<Result<null>>;
   /** Texto del manifiesto de una versión, igual al publicado. */
   versionManifest(versionId: string): Promise<Result<string>>;
-  invite(input: Pick<Profile, "displayName" | "email" | "role" | "signerProfile">): Result<Profile>;
-  setRole(userId: string, role: Profile["role"]): Result<Profile>;
-  setActive(userId: string, active: boolean): Result<Profile>;
+  /** Cuentas de ejemplo; `lib/data/accounts.ts` elige entre estas y las de Supabase. */
+  invite(input: NewInvitation): Result<string>;
+  renewInvitation(email: string): Result<string>;
+  cancelInvitation(email: string): Result<null>;
+  /** Crea la cuenta de quien abrió el enlace y entra con ella. */
+  acceptInvitation(code: string, displayName: string): Result<null>;
+  updateAccount(userId: string, role: Profile["role"], institution: string): Result<null>;
+  setActive(userId: string, active: boolean): Result<null>;
   signConsent(scopes: ConsentScopes): Result<string>;
   revokeConsent(consentId: string): Result<number>;
 }
@@ -142,6 +158,9 @@ export function deviceFailure(err: unknown): Result<never> {
 }
 
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
+const ONLY_ADMIN = "Solo el Administrador administra cuentas.";
+const newCode = () => crypto.randomUUID().replaceAll("-", "");
+
 const fail = <T>(error: string): Result<T> => ({ ok: false, error });
 
 const withStatus = (db: Db, session: Session): State => ({
@@ -161,7 +180,11 @@ function load(storage: KeyValueStorage | undefined): State {
     if (raw) {
       const saved = JSON.parse(raw) as State;
       // Los guiones no se editan en la app: siempre los de esta versión, sin tirar las tomas guardadas.
-      return withStatus({ ...saved.db, dialogs: createSeed().dialogs }, saved.session);
+      const seed = createSeed();
+      // Lo guardado antes de la Historia 1.7 no trae invitaciones ni instituciones.
+      const institutionOf = (id: string) => seed.profiles.find((p) => p.id === id)?.institution ?? null;
+      const profiles = saved.db.profiles.map((p) => ({ ...p, institution: p.institution === undefined ? institutionOf(p.id) : p.institution }));
+      return withStatus({ ...saved.db, profiles, invitations: saved.db.invitations ?? [], dialogs: seed.dialogs }, saved.session);
     }
   } catch {
     storage.removeItem(STORAGE_KEY);
@@ -204,6 +227,9 @@ export function isEmail(text: string): boolean {
   const dot = domain.lastIndexOf(".");
   return dot > 0 && dot < domain.length - 1;
 }
+
+/** Un enlace de invitación sirve 7 días, igual que en la base. */
+const INVITATION_MS = 7 * 24 * 3600_000;
 
 function fakeSha(seed: string): string {
   let h = 2166136261;
@@ -492,47 +518,94 @@ export function createMockSource(storage?: KeyValueStorage, now: () => Date = ()
       return ok(JSON.stringify(manifest, null, 2));
     },
 
-    invite({ displayName, email, role, signerProfile }) {
-      if (me().role !== "admin") return fail("Solo el Administrador invita cuentas.");
+    invite({ displayName, email: typed, role, signerProfile, institution, isDemo }) {
+      const email = typed.trim().toLowerCase();
+      if (me().role !== "admin") return fail(ONLY_ADMIN);
       if (!isEmail(email)) return fail("El correo no es válido.");
       if (state.db.profiles.some((p) => p.email === email)) return fail("Ese correo ya tiene cuenta.");
-      const profile: Profile = {
-        id: newId("u_inv", state.db.profiles),
-        displayName: displayName.trim() || email,
+      if (state.db.invitations.some((i) => i.email === email)) return fail("Ese correo ya tiene una invitación. Renueva su enlace en «Invitaciones pendientes».");
+      const invitation: Invitation & { code: string } = {
+        email,
+        displayName: displayName.trim(),
         role,
         signerProfile,
-        region: me().region,
-        dominantHand: "derecha",
-        isDemo: true,
-        email,
-        active: true,
+        institution: institution.trim() || null,
+        isDemo,
+        code: newCode(),
+        expiresAt: new Date(now().getTime() + INVITATION_MS).toISOString(),
       };
-      mutate((db) => db.profiles.push(profile), "account.invite", profile.id, `Invitó a ${profile.displayName}`);
-      return ok(profile);
+      mutate((db) => db.invitations.push(invitation), "account.invite", email, `Invitó a ${displayName.trim() || email}`);
+      return ok(invitation.code);
     },
 
-    setRole(userId, role) {
-      if (me().role !== "admin") return fail("Solo el Administrador cambia roles.");
-      if (userId === me().id) return fail("No puedes quitarte el rol de Administrador a ti mismo.");
+    renewInvitation(email) {
+      if (me().role !== "admin") return fail(ONLY_ADMIN);
+      if (!state.db.invitations.some((i) => i.email === email)) return fail("Esa invitación ya se usó o se canceló.");
+      const code = newCode();
+      const expiresAt = new Date(now().getTime() + INVITATION_MS).toISOString();
+      mutate((db) => (db.invitations = db.invitations.map((i) => (i.email === email ? { ...i, code, expiresAt } : i))), "account.renew", email, `Renovó la invitación de ${email}`);
+      return ok(code);
+    },
+
+    cancelInvitation(email) {
+      if (me().role !== "admin") return fail(ONLY_ADMIN);
+      if (!state.db.invitations.some((i) => i.email === email)) return fail("Esa invitación ya se usó o se canceló.");
+      mutate((db) => (db.invitations = db.invitations.filter((i) => i.email !== email)), "account.cancel", email, `Canceló la invitación de ${email}`);
+      return ok(null);
+    },
+
+    acceptInvitation(code, displayName) {
+      const invitation = state.db.invitations.find((i) => i.code === code && Date.parse(i.expiresAt ?? "") > now().getTime());
+      if (!invitation) return fail("Este enlace venció o ya se usó.");
+      const profile: Profile = {
+        id: newId("u_inv", state.db.profiles),
+        displayName: displayName.trim() || invitation.displayName || invitation.email,
+        role: invitation.role,
+        signerProfile: invitation.signerProfile,
+        region: state.db.profiles[0].region,
+        dominantHand: "derecha",
+        isDemo: invitation.isDemo,
+        email: invitation.email,
+        active: true,
+        institution: invitation.institution,
+      };
       mutate(
-        (db) => (db.profiles = db.profiles.map((p) => (p.id === userId ? { ...p, role } : p))),
-        "account.role",
-        userId,
-        `Cambió el rol de ${state.db.profiles.find((p) => p.id === userId)?.displayName}`,
+        (db) => {
+          db.profiles.push(profile);
+          db.invitations = db.invitations.filter((i) => i.code !== code);
+        },
+        "account.accept",
+        profile.id,
+        "Creó su cuenta con invitación",
       );
-      return ok(state.db.profiles.find((p) => p.id === userId) as Profile);
+      commit(withStatus(state.db, { userId: profile.id }));
+      return ok(null);
+    },
+
+    updateAccount(userId, role, institution) {
+      if (me().role !== "admin") return fail(ONLY_ADMIN);
+      const before = state.db.profiles.find((p) => p.id === userId);
+      if (!before) return fail("Esa cuenta no existe.");
+      if (before.role === "admin" && role !== "admin" && !state.db.profiles.some((p) => p.id !== userId && p.role === "admin" && p.active && !p.isDemo)) {
+        return fail("Es el último Administrador: nombra a otro antes de cambiarlo.");
+      }
+      const next = institution.trim() || null;
+      const changes = [before.role !== role && `rol a ${ROLE_LABEL[role]}`, before.institution !== next && `institución a ${next ?? "ninguna"}`].filter(Boolean);
+      if (changes.length === 0) return ok(null);
+      mutate((db) => (db.profiles = db.profiles.map((p) => (p.id === userId ? { ...p, role, institution: next } : p))), "account.update", userId, `Cambió ${changes.join(" e ")}`);
+      return ok(null);
     },
 
     setActive(userId, active) {
-      if (me().role !== "admin") return fail("Solo el Administrador desactiva cuentas.");
+      if (me().role !== "admin") return fail(ONLY_ADMIN);
       if (userId === me().id) return fail("No puedes desactivar tu propia cuenta.");
       mutate(
         (db) => (db.profiles = db.profiles.map((p) => (p.id === userId ? { ...p, active } : p))),
         active ? "account.enable" : "account.disable",
         userId,
-        `${active ? "Reactivó" : "Desactivó"} a ${state.db.profiles.find((p) => p.id === userId)?.displayName}`,
+        active ? "Reactivó la cuenta" : "Desactivó la cuenta",
       );
-      return ok(state.db.profiles.find((p) => p.id === userId) as Profile);
+      return ok(null);
     },
 
     signConsent(scopes) {

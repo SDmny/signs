@@ -29,6 +29,8 @@ export interface Account {
   /** null = cuenta sin rol (desactivada): no entra a ningún módulo. */
   role: Role | null;
   isDemo: boolean;
+  /** Nombre visible. No viene en el JWT: se lee del perfil después de entrar. */
+  displayName?: string;
 }
 
 /** Cuenta a partir de los claims del JWT que arma `custom_access_token_hook`. */
@@ -44,7 +46,7 @@ export function accountFromClaims(claims: Record<string, unknown> | null | undef
 }
 
 /** Rutas que piden sesión cuando Supabase está configurado. */
-export const PROTECTED_PREFIXES = ["/studio", "/sim", "/vocab", "/admin"] as const;
+export const PROTECTED_PREFIXES = ["/studio", "/sim", "/vocab", "/admin", "/cuenta"] as const;
 export const SIGN_IN_PATH = "/ingresar";
 
 export function needsSession(pathname: string): boolean {
@@ -61,8 +63,9 @@ export function safeNext(next: string | null | undefined, fallback = "/studio"):
 export function authErrorMessage(error: { message?: string; status?: number; code?: string } | null): string | null {
   if (!error) return null;
   const msg = error.message ?? "";
-  if (/invitaci[oó]n/i.test(msg)) return "Esta dirección no tiene invitación. Pide una a quien administra la beta.";
+  if (/invitaci[oó]n/i.test(msg)) return "Esta dirección no tiene invitación, o su enlace venció. Pide uno nuevo a quien administra la beta.";
   if (error.code === "invalid_credentials" || /invalid login credentials/i.test(msg)) return "Correo o contraseña incorrectos.";
+  if (error.code === "user_banned") return "Tu cuenta está desactivada. Habla con quien administra la beta.";
   if (error.code === "user_already_exists" || /already registered/i.test(msg)) return "Esa cuenta ya existe: inicia sesión.";
   if (error.code === "weak_password" || /password should be/i.test(msg)) return "La contraseña es muy corta: usa al menos 8 caracteres.";
   if (error.code === "over_email_send_rate_limit" || error.status === 429) return "Demasiados intentos. Espera unos minutos y vuelve a probar.";

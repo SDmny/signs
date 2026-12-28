@@ -78,7 +78,7 @@ pnpm db:test       # pruebas de permisos (pgTAP)
 pnpm db:env        # muestra API_URL y PUBLISHABLE_KEY
 ```
 
-Copia `apps/web/.env.example` como `apps/web/.env.local`, pon esos dos valores y reinicia `pnpm dev`. Ahora la app pide iniciar sesión en `/studio`, `/sim`, `/vocab` y `/admin`. La semilla invita a `autor@beta.local` (Administrador) y a cuentas demo (`estudiante@demo.local`, `curador@demo.local`, …): en `/ingresar` elige «Créala aquí» y pon una contraseña. Un correo sin invitación recibe «Esta dirección no tiene invitación».
+Copia `apps/web/.env.example` como `apps/web/.env.local`, pon esos dos valores y reinicia `pnpm dev`. Ahora la app pide iniciar sesión en `/studio`, `/sim`, `/vocab` y `/admin`. La semilla invita a `autor@beta.local` (Administrador) y a cuentas demo (`estudiante@demo.local`, `curador@demo.local`, …): en `/ingresar` elige «Crear la primera cuenta de Administrador» y pon una contraseña. A las demás personas se les invita desde _Usuarios y roles_, que da un enlace de un solo uso con vigencia de 7 días. Un correo sin invitación, o sin el código de su enlace, recibe «Esta dirección no tiene invitación».
 
 `pnpm db:reset` vuelve la base a cero (migraciones + semilla); `pnpm db:stop` la apaga.
 
@@ -86,7 +86,7 @@ Copia `apps/web/.env.example` como `apps/web/.env.local`, pon esos dos valores y
 
 1. **Supabase:** crea un proyecto en supabase.com. En _Authentication → Hooks_ activa los dos hooks de Postgres: _Before User Created_ → `public.before_user_created_hook` y _Customize Access Token (JWT) Claims_ → `public.custom_access_token_hook`. En _Authentication → Sign In / Providers → Email_ apaga «Confirm email» mientras no haya SMTP propio (el correo integrado solo manda 2 por hora).
 2. **Secretos en GitHub** (_Settings → Secrets and variables → Actions_): `SUPABASE_ACCESS_TOKEN` (tu token personal de Supabase), `SUPABASE_PROJECT_REF` (el id del proyecto, en su URL) y `SUPABASE_DB_PASSWORD`. Con ellos, cada fusión en `develop` aplica las migraciones nuevas (job «Desplegar migraciones a Supabase»).
-3. **Primer administrador:** nadie puede registrarse sin invitación, así que en el _SQL Editor_ de Supabase corre `select public.bootstrap_admin('tu-correo@ejemplo.com', 'Tu nombre');` y luego crea tu cuenta en `/ingresar`. Tu correo queda solo en tu base, nunca en el repositorio.
+3. **Primer administrador:** nadie puede registrarse sin invitación, así que en el _SQL Editor_ de Supabase corre `select public.bootstrap_admin('tu-correo@ejemplo.com', 'Tu nombre');` y luego crea tu cuenta en `/ingresar`, con «Crear la primera cuenta de Administrador». Las demás se invitan desde la app, en _Usuarios y roles_: el enlace que da se abre desde donde la app esté publicada. Tu correo queda solo en tu base, nunca en el repositorio.
 4. **Vercel:** importa el repositorio con _Root Directory_ `apps/web` y agrega `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Vercel despliega solo en cada push.
 
 ## Metodología

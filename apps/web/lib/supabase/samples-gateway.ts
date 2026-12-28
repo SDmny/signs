@@ -78,14 +78,9 @@ export function createSamplesGateway(supabase: SupabaseClient): SamplesGateway {
     },
 
     async history(sampleId) {
-      const { data, error } = await supabase
-        .from("audit_log")
-        .select("id, action, detail, at")
-        .eq("entity", "sample")
-        .eq("entity_id", sampleId)
-        .order("id")
-        .overrideTypes<AuditRow[], { merge: false }>();
-      return error ? failure(error) : { ok: true, value: toSampleEvents(data) };
+      // Función y no tabla: la bitácora solo la lee el admin, pero cada quien ve el historial de sus tomas.
+      const { data, error } = await supabase.rpc("sample_history", { p_id: sampleId });
+      return error ? failure(error) : { ok: true, value: toSampleEvents(data as AuditRow[]) };
     },
 
     async download(path) {

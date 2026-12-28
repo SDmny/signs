@@ -10,7 +10,8 @@
  */
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { SIGN_IN_PATH, needsSession } from "./lib/auth/session.ts";
+import { SIGN_IN_PATH, accountFromClaims, needsSession } from "./lib/auth/session.ts";
+import { canEnterStudio, homePath } from "./lib/domain/permissions.ts";
 import { supabaseConfig } from "./lib/supabase/config.ts";
 
 export async function proxy(request: NextRequest) {
@@ -37,6 +38,14 @@ export async function proxy(request: NextRequest) {
     url.pathname = SIGN_IN_PATH;
     url.search = `?siguiente=${encodeURIComponent(pathname + search)}`;
     return NextResponse.redirect(url);
+  }
+  // El Estudiante no entra al Studio: va directo al Simulador (Historia 1.7).
+  const role = accountFromClaims(data?.claims)?.role;
+  if (role && !canEnterStudio(role) && (pathname === "/studio" || pathname.startsWith("/studio/"))) {
+    const redirect = NextResponse.redirect(new URL(homePath(role), request.url));
+    // Si getClaims renovó la sesión, sus cookies nuevas también van en la redirección.
+    response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+    return redirect;
   }
   return response;
 }
