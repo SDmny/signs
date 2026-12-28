@@ -192,6 +192,8 @@ try {
   if (uploads.join() !== "urgencias-primer-contacto/0.0.1-beta.json,catalog.json") throw new Error(`Subidas inesperadas al publicar: ${uploads.join(", ")}`);
   await page.reload();
   await pack.getByText("0.0.1-beta", { exact: true }).waitFor();
+  await pack.getByText(/No hay cambios desde 0\.0\.1-beta/).waitFor();
+  if (await pack.getByRole("button", { name: "Publicar 0.0.2-beta" }).isEnabled()) throw new Error("Sin cambios no se debe publicar otra versión");
   const [manifest] = await Promise.all([page.waitForEvent("download"), pack.getByRole("button", { name: "Descargar manifiesto" }).click()]);
   const { samples } = JSON.parse(await readFile(await manifest.path(), "utf8"));
   if (samples.length !== 1 || !/^[0-9a-f]{64}$/.test(samples[0].sha256)) throw new Error("El manifiesto no lista la toma con su sha256");

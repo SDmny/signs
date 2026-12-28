@@ -11,6 +11,9 @@ export function versionDiff(previous: readonly string[], next: readonly string[]
   return { added: next.length - kept, removed: previous.length - kept, kept };
 }
 
+/** Una versión nueva debe tener tomas distintas a la anterior (decisión de SD, 2026-12-28). */
+export const hasChanges = ({ added, removed }: VersionDiff) => added + removed > 0;
+
 /** "12 nuevas, 2 retiradas", o "sin cambios". */
 export function diffText({ added, removed }: VersionDiff): string {
   const parts: string[] = [];

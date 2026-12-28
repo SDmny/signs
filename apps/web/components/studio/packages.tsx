@@ -9,7 +9,7 @@ import { can } from "@/lib/domain/permissions.ts";
 import { nextBetaVersion, samplesForPackage } from "@/lib/domain/samples.ts";
 import type { Package, PackageVersion } from "@/lib/domain/types.ts";
 import { formatDate } from "@/lib/format.ts";
-import { diffText, versionDiff } from "@/lib/studio/version-diff.ts";
+import { diffText, hasChanges, versionDiff } from "@/lib/studio/version-diff.ts";
 import { CatalogGate } from "./catalog-gate";
 import { RecordingGate } from "./recording-gate";
 
@@ -97,6 +97,8 @@ function PackageCard({ pkg, onMessage }: { pkg: Package; onMessage: (message: Me
   const eligible = eligibleIds.length;
   const versions = db.packageVersions.filter((v) => v.packageId === pkg.id).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
   const latest = versions.at(0);
+  const pendingDiff = latest && versionDiff(latest.sampleIds, eligibleIds);
+  const repeated = eligible > 0 && pendingDiff !== undefined && !hasChanges(pendingDiff);
   const next = nextBetaVersion(versions.map((v) => v.version), bump);
 
   const publish = async () => {
@@ -165,15 +167,17 @@ function PackageCard({ pkg, onMessage }: { pkg: Package; onMessage: (message: Me
             Notas de la versión
             <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base font-normal" />
           </label>
-          <p className="mt-2 text-slate-700">
+          <p id={`publicar-${pkg.id}`} className="mt-2 text-slate-700">
             {eligible === 0
               ? "Todavía no hay tomas validadas para publicar."
-              : `Se publicará ${next} con ${takesText(eligible)}. Las tomas demo nunca entran, y de una toma recortada entra solo el recorte.`}
+              : repeated
+                ? `No hay cambios desde ${latest?.version}. Valida o retira una toma para publicar otra versión.`
+                : `Se publicará ${next} con ${takesText(eligible)}. Las tomas demo nunca entran, y de una toma recortada entra solo el recorte.`}
           </p>
-          {latest && eligible > 0 && (
-            <p className="mt-2 font-semibold text-teal-900">Cambios desde {latest.version}: {diffText(versionDiff(latest.sampleIds, eligibleIds))}</p>
+          {latest && pendingDiff && eligible > 0 && !repeated && (
+            <p className="mt-2 font-semibold text-teal-900">Cambios desde {latest.version}: {diffText(pendingDiff)}</p>
           )}
-          <Button type="submit" className="mt-3" disabled={busy || eligible === 0}>{busy ? "Publicando…" : `Publicar ${next}`}</Button>
+          <Button type="submit" className="mt-3" aria-describedby={`publicar-${pkg.id}`} disabled={busy || eligible === 0 || repeated}>{busy ? "Publicando…" : `Publicar ${next}`}</Button>
         </form>
       </div>
     </Card>
